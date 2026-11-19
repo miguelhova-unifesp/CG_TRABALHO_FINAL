@@ -26,13 +26,12 @@ export function createDemoHud(parent = document.body) {
 
   const k = (name) => keyLabel(DEBUG_VIEW.keys[name]).padEnd(2);
   const onOff = (v) => (v ? 'ligado' : 'desligado');
-  const DRIVE = 'W A S D / setas  dirigir     Espaco  drift     R  voltar ao grid';
+  const DRIVE = 'W A S D / setas  dirigir     Espaco  drift     R  respawn     Esc/P  pausa';
 
   return {
     update(state, targetName) {
       if (!state.enabled) {
-        el.style.display = 'block';
-        el.textContent = `${DRIVE}\n${k('toggle')} modo debug (texturas/luz/UV)`;
+        el.style.display = 'none'; // o modo debug e escondido por padrao: so liga com a tecla ou ?debug
         return;
       }
       el.style.display = state.hud ? 'block' : 'none';

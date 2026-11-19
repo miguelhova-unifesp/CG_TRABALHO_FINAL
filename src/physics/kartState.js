@@ -2,6 +2,11 @@
 import { Vector3 } from 'three';
 
 /**
+ Tipos de kart: chaves de KART_TYPES (config/tuning.js).
+ @typedef {'sport' | 'sedan' | 'gol' | 'ford'} KartTypeName
+ */
+
+/**
  Entrada de controle
  @typedef {object} KartInput
  @property {number} throttle [0, 1]
@@ -14,7 +19,7 @@ import { Vector3 } from 'three';
  Convencoes: frente = +Z local, +X local = esquerda, Y para cima.
  heading = rotacao em +Y (rad, positivo vira a esquerda), sem wrap.
  @typedef {object} KartState
- @property {'sport' | 'sedan'} type chave de KART_TYPES
+ @property {KartTypeName} type chave de KART_TYPES
  @property {Vector3} position centro do kart no chao (m)
  @property {Vector3} prevPosition posicao no passo anterior (interpolacao)
  @property {number} heading (rad)
@@ -30,6 +35,15 @@ import { Vector3 } from 'three';
  @property {number} driftTime ha quanto tempo o drift atual dura (s) - base para o miniturbo
  @property {number} driftAmount [0, 1] quanto da aderencia de drift esta aplicada (rampa entrada/saida)
  @property {boolean} driftLatch o botao atual ja gerou um drift: precisa soltar para o proximo
+ @property {boolean} hitWall bateu no guard rail NESTE passo (velocidade normal >= COLLISION.minImpactSpeed)
+ @property {boolean} hitKart bateu em outro kart NESTE passo (idem)
+ @property {number} impactSpeed maior velocidade normal de impacto neste passo (m/s, 0 = sem batida)
+ @property {number} miniturboCharge carga acumulada no drift atual (rad*m)
+ @property {number} miniturboLevel 0..3, nivel da carga (limiares em MINITURBO.thresholds)
+ @property {number} boostLevel 0..3, nivel do boost em andamento (0 = sem boost)
+ @property {number} boostTime tempo restante do boost (s)
+ @property {number} boostStarted NESTE passo: nivel do boost que acabou de disparar (0 = nenhum)
+ @property {boolean} driftEnded NESTE passo: um drift terminou (com ou sem boost)
  */
 
 /** @returns {KartInput} */
@@ -38,7 +52,7 @@ export function createKartInput() {
 }
 
 /**
- * @param {{ type: 'sport' | 'sedan', x: number, z: number, heading: number }} pose
+ * @param {{ type: KartTypeName, x: number, z: number, heading: number }} pose
  * @returns {KartState}
  */
 export function createKartState({ type, x, z, heading }) {
@@ -59,6 +73,15 @@ export function createKartState({ type, x, z, heading }) {
     driftTime: 0,
     driftAmount: 0,
     driftLatch: false,
+    hitWall: false,
+    hitKart: false,
+    impactSpeed: 0,
+    miniturboCharge: 0,
+    miniturboLevel: 0,
+    boostLevel: 0,
+    boostTime: 0,
+    boostStarted: 0,
+    driftEnded: false,
   };
   resetKartState(state, x, z, heading);
   return state;
@@ -81,6 +104,11 @@ export function resetKartState(state, x, z, heading) {
   state.driftTime = 0;
   state.driftAmount = 0;
   state.driftLatch = false;
+  state.miniturboCharge = 0;
+  state.miniturboLevel = 0;
+  state.boostLevel = 0;
+  state.boostTime = 0;
+  clearStepEvents(state);
 }
 
 /** Guarda o estado atual como "anterior" antes de avancar um passo. */
@@ -88,4 +116,13 @@ export function savePrevious(state) {
   state.prevPosition.copy(state.position);
   state.prevHeading = state.heading;
   state.prevSteerAngle = state.steerAngle;
+}
+
+/** Batidas e eventos do drift/miniturbo valem so para o passo em que aconteceram. */
+export function clearStepEvents(state) {
+  state.hitWall = false;
+  state.hitKart = false;
+  state.impactSpeed = 0;
+  state.boostStarted = 0;
+  state.driftEnded = false;
 }

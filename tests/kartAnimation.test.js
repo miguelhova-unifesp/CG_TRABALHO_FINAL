@@ -1,6 +1,7 @@
-import { Object3D } from 'three';
+import { Object3D, Vector3 } from 'three';
 import { describe, expect, it } from 'vitest';
-import { STEERING } from '../src/config/tuning.js';
+import { DT, KART_ANIM, STEERING } from '../src/config/tuning.js';
+import { createRig, handPosition, shoulderPosition } from '../src/kart/kartRig.js';
 import { updateKartVisual, visualSteerAngle } from '../src/kart/kartAnimation.js';
 import { stepKart } from '../src/physics/kartPhysics.js';
 import { createKartState } from '../src/physics/kartState.js';
@@ -9,10 +10,18 @@ const asphalt = { surfaceAt: (_x, _z, _h, out) => Object.assign(out, { onAsphalt
 const DT_RENDER = 1 / 60;
 
 /** Modelo minimo com os nos que a animacao usa (o real precisa de DOM para as texturas). */
-function fakeModel() {
+function fakeModel(type = 'sport') {
   const nodes = {};
-  for (const name of ['root', 'steerFL', 'steerFR', 'wheelFL', 'wheelFR', 'wheelRL', 'wheelRR']) nodes[name] = new Object3D();
-  return { root: nodes.root, nodes, wheelRadius: 0.3, anim: { frontSpin: 0, rearSpin: 0 } };
+  for (const name of ['root', 'chassis', 'head', 'steeringWheel', 'armL', 'armR', 'steerFL', 'steerFR', 'wheelFL', 'wheelFR', 'wheelRL', 'wheelRR']) {
+    nodes[name] = new Object3D();
+  }
+  return {
+    root: nodes.root,
+    nodes,
+    rig: createRig(type),
+    wheelRadius: 0.3,
+    anim: { frontSpin: 0, rearSpin: 0, roll: 0, pitch: 0, headYaw: 0, aLong: 0, prevForward: 0 },
+  };
 }
 
 /** Sport acelerado em reta e depois `n` passos com o input dado. */
@@ -80,5 +89,170 @@ describe('rodas no drift', () => {
     const m = fakeModel();
     for (let i = 0; i < 10; i++) updateKartVisual(m, s, i / 10, DT_RENDER);
     expect(snapshot(s)).toBe(before);
+  });
+});
+
+
+// ---------------------------------------------------------------- chassi, volante, bracos e cabeca
+/** Roda n frames de render com o estado fixo (os filtros convergem). */
+function settle(model, state, n = 120, ft = DT) {
+  for (let i = 0; i < n; i++) updateKartVisual(model, state, 1, ft);
+}
+
+describe('chassi: roll e pitch', () => {
+  it('reta em velocidade constante: sem roll nem pitch', () => {
+    const s = drive(0, false, 0);
+    const m = fakeModel();
+    settle(m, s);
+    expect(m.nodes.chassis.rotation.z).toBeCloseTo(0, 9);
+    expect(Math.abs(m.nodes.chassis.rotation.x)).toBeLessThan(0.01); // so o resto da aceleracao inicial
+  });
+
+  it.each([[1, 'direita', -1], [-1, 'esquerda', 1]])('curva a %s: o chassi rola para fora (sinal %i do yaw)', (steer, _name, expectedSign) => {
+    const s = drive(steer, false, 60);
+    const m = fakeModel();
+    settle(m, s);
+    // virar a direita = yaw negativo = rola para a direita-fora (z negativo); a esquerda = positivo
+    expect(Math.sign(m.nodes.chassis.rotation.z)).toBe(expectedSign);
+    expect(Math.abs(m.nodes.chassis.rotation.z)).toBeGreaterThan(0.01);
+  });
+
+  it('o roll e limitado (rollMax) e e maior no drift que na curva normal', () => {
+    const normal = fakeModel();
+    const drifting = fakeModel();
+    settle(normal, drive(1, false, 90));
+    settle(drifting, drive(1, true, 90));
+    expect(Math.abs(drifting.nodes.chassis.rotation.z)).toBeGreaterThan(Math.abs(normal.nodes.chassis.rotation.z));
+    expect(Math.abs(drifting.nodes.chassis.rotation.z)).toBeLessThanOrEqual(KART_ANIM.rollMax + 1e-9);
+  });
+
+  it('frenagem: a frente mergulha (pitch +); aceleracao: levanta a frente (pitch -)', () => {
+    const m = fakeModel();
+    const s = drive(0, false, 0);
+    // desacelera 25 m/s^2 durante 0,5 s (frames de render a 60 Hz)
+    for (let i = 0; i < 30; i++) {
+      s.forwardSpeed -= 25 * DT;
+      updateKartVisual(m, s, 1, DT);
+    }
+    expect(m.nodes.chassis.rotation.x).toBeGreaterThan(0.01);
+    expect(m.nodes.chassis.rotation.x).toBeLessThanOrEqual(KART_ANIM.pitchMax + 1e-9);
+
+    const a = fakeModel();
+    const s2 = drive(0, false, 0);
+    s2.forwardSpeed = 5;
+    for (let i = 0; i < 30; i++) {
+      s2.forwardSpeed += 14 * DT;
+      updateKartVisual(a, s2, 1, DT);
+    }
+    expect(a.nodes.chassis.rotation.x).toBeLessThan(-0.005);
+  });
+
+  it('pausa (frameTime = 0) congela a pose do chassi', () => {
+    const m = fakeModel();
+    const s = drive(1, false, 60);
+    settle(m, s, 30);
+    const roll = m.nodes.chassis.rotation.z;
+    const pitch = m.nodes.chassis.rotation.x;
+    for (let i = 0; i < 20; i++) updateKartVisual(m, s, 0.5, 0);
+    expect(m.nodes.chassis.rotation.z).toBe(roll);
+    expect(m.nodes.chassis.rotation.x).toBe(pitch);
+  });
+
+  it('um respawn (velocidade some de uma vez) nao vira um tranco enorme', () => {
+    const m = fakeModel();
+    const s = drive(0, false, 0);
+    settle(m, s, 10);
+    s.forwardSpeed = 0;
+    updateKartVisual(m, s, 1, DT);
+    expect(Math.abs(m.nodes.chassis.rotation.x)).toBeLessThanOrEqual(KART_ANIM.pitchMax);
+  });
+});
+
+describe('volante e bracos seguem o esterco visual', () => {
+  it('o volante gira com o esterco visual das rodas da frente (relacao steeringRatio)', () => {
+    const s = drive(1, false, 60);
+    const m = fakeModel();
+    updateKartVisual(m, s, 1, DT);
+    expect(m.nodes.steeringWheel.rotation.z).toBeCloseTo(-m.nodes.steerFL.rotation.y * KART_ANIM.steeringRatio, 9);
+  });
+
+  it('no drift o volante faz o contra-esterco, junto com as rodas (mesmo sinal das rodas)', () => {
+    const s = drive(1, true, 90);
+    const m = fakeModel();
+    updateKartVisual(m, s, 1, DT);
+    const wheels = m.nodes.steerFL.rotation.y;
+    expect(Math.sign(m.nodes.steeringWheel.rotation.z)).toBe(-Math.sign(wheels));
+    expect(m.nodes.steeringWheel.rotation.z).toBeCloseTo(-wheels * KART_ANIM.steeringRatio, 9);
+  });
+
+  it.each(['sport', 'sedan', 'gol', 'ford'])('%s: a ponta de cada braco chega na mao, no aro, para qualquer giro', (type) => {
+    const m = fakeModel(type);
+    for (const steer of [-1, 1]) {
+      const s = drive(steer, steer > 0, 70);
+      updateKartVisual(m, s, 1, DT);
+      for (const [side, arm] of [[1, m.nodes.armL], [-1, m.nodes.armR]]) {
+        const sh = shoulderPosition(m.rig, side, { x: 0, y: 0, z: 0 });
+        const target = handPosition(m.rig, side, m.nodes.steeringWheel.rotation.z, { x: 0, y: 0, z: 0 });
+        const tip = new Vector3(0, arm.scale.y, 0).applyQuaternion(arm.quaternion);
+        expect(sh.x + tip.x).toBeCloseTo(target.x, 6);
+        expect(sh.y + tip.y).toBeCloseTo(target.y, 6);
+        expect(sh.z + tip.z).toBeCloseTo(target.z, 6);
+      }
+    }
+  });
+
+  it('virar a esquerda: a mao esquerda desce e a direita sobe (comparado com o volante reto)', () => {
+    const m = fakeModel();
+    const straight = drive(0, false, 0);
+    updateKartVisual(m, straight, 1, DT);
+    const leftTip0 = new Vector3(0, m.nodes.armL.scale.y, 0).applyQuaternion(m.nodes.armL.quaternion).y;
+    const left = drive(-1, false, 60); // esquerda
+    updateKartVisual(m, left, 1, DT);
+    const leftTip1 = new Vector3(0, m.nodes.armL.scale.y, 0).applyQuaternion(m.nodes.armL.quaternion).y;
+    expect(leftTip1).toBeLessThan(leftTip0);
+  });
+});
+
+describe('cabeca olha para onde o kart realmente vai', () => {
+  it('em reta, a cabeca fica de frente (~0)', () => {
+    const m = fakeModel();
+    settle(m, drive(0, false, 0), 60);
+    expect(Math.abs(m.nodes.head.rotation.y)).toBeLessThan(0.02);
+  });
+
+  it('no drift para a direita (velocidade a esquerda do nariz) a cabeca gira para a esquerda (+), e vice-versa', () => {
+    const right = fakeModel();
+    settle(right, drive(1, true, 90), 90);
+    expect(right.nodes.head.rotation.y).toBeGreaterThan(0.2);
+    const left = fakeModel();
+    settle(left, drive(-1, true, 90), 90);
+    expect(left.nodes.head.rotation.y).toBeLessThan(-0.2);
+  });
+
+  it('o giro e limitado (headMax) e suave (nao pula de uma vez)', () => {
+    const m = fakeModel();
+    const s = drive(1, true, 90);
+    updateKartVisual(m, s, 1, DT);
+    const first = Math.abs(m.nodes.head.rotation.y);
+    settle(m, s, 300);
+    const settled = Math.abs(m.nodes.head.rotation.y);
+    expect(first).toBeLessThan(settled * 0.5);
+    expect(settled).toBeLessThanOrEqual(KART_ANIM.headMax + 1e-9);
+  });
+});
+
+describe('regra 3: a animacao do corpo so le o estado fisico', () => {
+  it('nada do KartState muda (roll, pitch, volante, bracos, cabeca)', () => {
+    const s = drive(1, true, 90);
+    const before = snapshot(s);
+    const m = fakeModel();
+    for (let i = 0; i < 50; i++) updateKartVisual(m, s, (i % 10) / 10, DT);
+    expect(snapshot(s)).toBe(before);
+  });
+
+  it('um modelo sem as pecas novas (so rodas) continua funcionando', () => {
+    const m = fakeModel();
+    delete m.rig;
+    expect(() => updateKartVisual(m, drive(1, true, 60), 1, DT)).not.toThrow();
   });
 });

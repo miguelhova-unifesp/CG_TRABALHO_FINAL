@@ -159,12 +159,12 @@ export function drawUvLayout(spec) {
 
 /**
  * Specs dos layouts do jogo: pista (asfalto com a emenda, zebras, guard rail), kart (atlas dos
- * 2 tipos), pneu (banda + tampa) e capacete (CanvasTexture do jogador).
+ * 4 tipos), pneu (banda + tampa) e capacete (CanvasTexture do jogador).
  * As texturas de fundo sao as originais (nao o material.map, que o modo debug troca).
  * @param {{
  *   track: { asphalt: import('three').BufferGeometry, curbs: import('three').BufferGeometry,
  *     rails: import('three').BufferGeometry },
- *   karts: Record<'sport' | 'sedan', Record<string, import('three').BufferGeometry>>,
+ *   karts: Record<import('../physics/kartState.js').KartTypeName, Record<string, import('three').BufferGeometry>>,
  *   textures: Record<string, import('three').Texture>,
  *   helmetTexture: import('three').Texture,
  *   trackWidth: number,
@@ -234,7 +234,7 @@ export function createUvLayoutSpecs({ track, karts, textures, helmetTexture, tra
       meters: [2 * TRACK_GEN.railHeight + TRACK_GEN.railThickness, tiles.rail],
       texture: textures.railColor,
     },
-    ...['sport', 'sedan'].map((type) => ({
+    ...Object.keys(karts).map((type) => ({
       name: `uv_kart_${type}`,
       title: `Kart ${type} - atlas compartilhado`,
       notes: ['vermelho: carcaca (caixa, 256 px/m)', 'amarelo: pneu  azul: torso  verde: cabeca'],

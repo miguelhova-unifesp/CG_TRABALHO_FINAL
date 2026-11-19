@@ -4,7 +4,7 @@ import { BufferAttribute } from 'three';
 export const ATLAS_SIZE = 1024; // px
 export const KART_TEXEL_DENSITY = 256; // px/m - carcaca
 
-/** Caixa (m, espaco do kart) coberta pela projecao da carcaca - contem sport e sedan. */
+/** Caixa (m, espaco do kart) coberta pela projecao da carcaca - contem os 4 tipos (teste confere). */
 export const BODY_FRAME = { xMin: -0.68, xMax: 0.68, yMin: 0, yMax: 1, zMin: -1.8, zMax: 1.8 };
 
 const D = KART_TEXEL_DENSITY;

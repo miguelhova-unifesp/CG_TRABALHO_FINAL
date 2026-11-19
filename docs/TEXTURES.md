@@ -100,7 +100,7 @@ Desligado por padrao. Liga com `` ` `` (tecla do apostrofo no ABNT2, a esquerda 
 | `1` | liga/desliga a luz hemisferica |
 | `2` | liga/desliga o sol (e com ele a sombra) |
 | `U` | painel de layouts UV: asfalto (ultimo + primeiro tile, com a emenda), zebras, guard rail, kart sport, kart sedan, pneu, capacete; botao "baixar PNG" em cada um |
-| `C` / `V` | camera de inspecao (orbita/zoom) / proximo alvo: jogador, sedan, emenda da volta, grampo |
+| `I` / `V` | camera de inspecao (orbita/zoom) / proximo alvo: kart do jogador, karts 2-4, emenda da volta, grampo, tunel |
 | `H` | esconde o painel de teclas |
 
 Implementacao: `render/demoMode.js` (estado, troca de mapas/cores, `light.visible`, camera),
@@ -113,13 +113,13 @@ asfalto: emenda e grampo) em `docs/img/`.
 
 ## Checklist de capturas para o relatorio
 
-Para tirar print sem o painel: `H`. Para fixar a camera: `C` e orbitar com o mouse.
+Para tirar print sem o painel: `H`. Para fixar a camera: `I` e orbitar com o mouse.
 
 - [ ] Jogo normal, camera de perseguicao, sem painel (texturas + luz).
 - [ ] Xadrez de UV (`T`) na reta da largada: celulas quadradas e do mesmo tamanho ao longo da pista.
-- [ ] Xadrez de UV no grampo (`C`, `V` ate "grampo"): mostra a compressao `1 - k*d` na borda interna.
+- [ ] Xadrez de UV no grampo (`I`, `V` ate "grampo"): mostra a compressao `1 - k*d` na borda interna.
 - [ ] Xadrez de UV na emenda da volta (`V` ate "emenda"): numeracao continua, sem salto.
-- [ ] Xadrez de UV no kart de perto (`C` no jogador, zoom): celulas quadradas na lateral, no capo e
+- [ ] Xadrez de UV no kart de perto (`I` no jogador, zoom): celulas quadradas na lateral, no capo e
       na traseira; garras/numeros continuos no pneu.
 - [ ] Mesmo enquadramento com textura normal (comparar com o xadrez).
 - [ ] Layouts UV exportados (`U` -> baixar): `uv_asfalto_emenda`, `uv_zebras`, `uv_guard_rail`,
@@ -128,7 +128,7 @@ Para tirar print sem o painel: `H`. Para fixar a camera: `C` e orbitar com o mou
 - [ ] Textura sem luz (`L`): textura "chapada", sem sombra nem brilho.
 - [ ] So hemisferica (`2` desliga o sol): sem sombra, sem brilho especular, relevo quase sumido.
 - [ ] So o sol (`1` desliga a hemisferica): sombras pretas, relevo do asfalto/pneu bem marcado.
-- [ ] Close no pneu com o sol de lado (`C`, orbitar): garras em relevo e aro brilhante.
+- [ ] Close no pneu com o sol de lado (`I`, orbitar): garras em relevo e aro brilhante.
 - [ ] Close no capacete: faixa e numero em cada kart (7 vermelho, 12 azul).
 - [ ] Guard rail de perto: brilho correndo na lamina, ferrugem fosca.
 

@@ -110,6 +110,34 @@ export function createDemoMode({ scene, domElement, aspect, lights, targets, onC
     apply();
   }
 
+  /**
+   * Esquece os meshes de um objeto que vai ser removido/descartado (kart de uma corrida anterior) e libera o
+   * que so ele usava (espelho sem luz e clone do xadrez dos materiais): sem isso, reiniciar a partir do menu
+   * deixaria materiais do debug acumulando.
+   * @param {import('three').Object3D} object
+   */
+  function release(object) {
+    const gone = new Set();
+    object.traverse((o) => {
+      if (!o.isMesh || !meshes.has(o)) return;
+      const { lit } = meshes.get(o);
+      for (const m of Array.isArray(lit) ? lit : [lit]) gone.add(m);
+      meshes.delete(o);
+    });
+    const stillUsed = new Set();
+    for (const { lit } of meshes.values()) for (const m of Array.isArray(lit) ? lit : [lit]) stillUsed.add(m);
+    for (const m of gone) {
+      if (stillUsed.has(m) || !entries.has(m)) continue;
+      const e = entries.get(m);
+      e.basic.dispose();
+      if (e.checkerMap) {
+        e.checkerMap.dispose();
+        checkerClones.splice(checkerClones.indexOf(e.checkerMap), 1);
+      }
+      entries.delete(m);
+    }
+  }
+
   function apply() {
     for (const e of entries.values()) {
       if (!e.map) continue;
@@ -190,6 +218,7 @@ export function createDemoMode({ scene, domElement, aspect, lights, targets, onC
   return {
     state,
     collect,
+    release,
     /**
      * Altera um campo do estado fora do teclado (ex.: botao de fechar o painel de UV).
      * @param {keyof DemoState} key

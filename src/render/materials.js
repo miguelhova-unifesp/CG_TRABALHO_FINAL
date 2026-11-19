@@ -10,6 +10,11 @@ const ASPHALT_REPEAT = [3, 3];
 // materiais usam (1, 1). Lido por render/demoMode.js.
 const CURB_CHECKER_REPEAT = [1, 2];
 
+// Quadriculado da chegada (finish_checker.png = 2 x 2 quadrados): no chao, 16 quadrados na largura de
+// 12 m e 2 no comprimento de 1,6 m (0,75 x 0,8 m); na viga do portico, ~1 m por quadrado.
+const FINISH_LINE_REPEAT = [8, 1];
+const FINISH_BANNER_REPEAT = [8, 1];
+
 // Modo debug "sem textura" (render/demoMode.js): cor lisa aproximando a media de cada textura, para
 // comparar so a contribuicao da textura com a mesma luz. Materiais sem entrada mantem a propria cor.
 const UNTEXTURED_COLOR = {
@@ -21,6 +26,9 @@ const UNTEXTURED_COLOR = {
   tireCap: 0x6e6e6e,
   suit: 0x2c3244,
   skin: 0xe0b48c,
+  concrete: 0x9b9890,
+  finishLine: 0x808080,
+  finishBanner: 0x808080,
 };
 
 let shared = null;
@@ -41,6 +49,11 @@ export function getMaterials() {
     // Mesmo layout do atlas, com relevo/rugosidade so na banda e na tampa do pneu (resto neutro)
     kartAtlasNormal: loadTexture('kart_atlas_normal', { clamp: true }),
     kartAtlasRoughness: loadTexture('kart_atlas_roughness', { clamp: true }),
+    // Concreto do tunel e da arquibancada: UV em metros / TRACK_GEN.tunnel.uvTile (1 painel por tile)
+    concreteColor: loadTexture('concrete_color', { color: true }),
+    concreteNormal: loadTexture('concrete_normal'),
+    finishLine: loadTexture('finish_checker', { color: true, repeat: FINISH_LINE_REPEAT }),
+    finishBanner: loadTexture('finish_checker', { color: true, repeat: FINISH_BANNER_REPEAT }),
   };
   const atlas = textures.kartAtlas;
   shared = {
@@ -84,6 +97,24 @@ export function getMaterials() {
     suit: new MeshStandardMaterial({ map: atlas, roughness: 0.8 }),
     skin: new MeshStandardMaterial({ map: atlas, roughness: 0.7 }),
     visor: new MeshStandardMaterial({ color: 0x0c0c10, roughness: 0.1, metalness: 0.5, side: DoubleSide }),
+    concrete: new MeshStandardMaterial({
+      map: textures.concreteColor,
+      normalMap: textures.concreteNormal,
+      roughness: 0.92,
+    }),
+    // polygonOffset: a faixa fica 6 mm acima do asfalto; o offset garante que nunca "brigue" com ele
+    finishLine: new MeshStandardMaterial({
+      map: textures.finishLine,
+      roughness: 0.7,
+      polygonOffset: true,
+      polygonOffsetFactor: -2,
+      polygonOffsetUnits: -2,
+    }),
+    finishBanner: new MeshStandardMaterial({ map: textures.finishBanner, roughness: 0.6 }),
+    gantry: new MeshStandardMaterial({ color: 0x3a3f47, roughness: 0.45, metalness: 0.6 }),
+    // pecas do kart sem textura: aerofolio/volante/coluna (plastico escuro) e escapamento (metal)
+    carbon: new MeshStandardMaterial({ color: 0x1b1e25, roughness: 0.5, metalness: 0.25 }),
+    metal: new MeshStandardMaterial({ color: 0x9aa0a8, roughness: 0.32, metalness: 0.85 }),
     textures,
   };
   shared.curb.userData.checkerRepeat = CURB_CHECKER_REPEAT;

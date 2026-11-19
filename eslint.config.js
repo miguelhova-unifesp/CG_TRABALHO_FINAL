@@ -37,6 +37,19 @@ export default [
     },
   },
   {
+    // Regra 4: a IA so produz KartInput. Nao importa a fisica (nem o three): nao ha como mexer em
+    // posicao, velocidade ou aderencia; ela le o KartState que recebe e escreve so o input.
+    files: ['src/ai/**/*.js'],
+    rules: {
+      'no-restricted-imports': ['error', {
+        patterns: [{
+          group: ['**/physics/*', 'three', 'three/*'],
+          message: 'ai/ so produz KartInput (regra 4): nao importe physics/ nem three.',
+        }],
+      }],
+    },
+  },
+  {
     rules: {
       'no-unused-vars': ['error', { argsIgnorePattern: '^_' }],
     },

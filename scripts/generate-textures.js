@@ -352,7 +352,8 @@ const PAINTERS = {
     if (y < 0.2) return g(0.25); // para-choque
     if (Math.abs(x) < 0.3 && y < 0.3) return g(Math.floor(y * 60) & 1 ? 0.08 : 0.18); // grade
     // farois baixos: a frente do sport so tem ~17 cm de altura (y 0.17..0.34)
-    const lamp = Math.hypot(Math.abs(x) - 0.45, y - 0.27) / 0.06;
+    // 2o par, mais alto: so aparece nas frentes altas (sedan, gol, ford); no sport essa altura e capo
+    const lamp = Math.min(Math.hypot(Math.abs(x) - 0.45, y - 0.27), Math.hypot(Math.abs(x) - 0.45, y - 0.5)) / 0.06;
     if (lamp < 1) return g(lamp > 0.8 ? 0.3 : 1);
     return g(WHITE);
   },
@@ -470,6 +471,58 @@ function kartAtlas(rng) {
   writePng('kart_atlas', img);
 }
 
+// concreto (tunel, arquibancada) e quadriculado da chegada
+
+/** Concreto em paineis: 1 tile = TRACK_GEN.tunnel.uvTile m nos 2 eixos, junta nas bordas do tile. */
+function concrete(rng) {
+  const S = 512;
+  const base = fbm(rng, S, S, 8, 8, 5);
+  const stains = fbm(rng, S, S, 3, 3, 3);
+  const height = new Float32Array(S * S);
+  for (let i = 0; i < height.length; i++) height[i] = base[i] * 0.35;
+  // poros (bolhas da forma) e furos dos tirantes nos 4 cantos do painel
+  scatterDiscs(rng, S, S, 2600, 0.8, 2.2, (x, y, _k, w) => {
+    height[y * S + x] -= w * 0.35;
+  });
+  const ties = [0.25, 0.75];
+  for (const tu of ties) {
+    for (const tv of ties) {
+      const cx = tu * S, cy = tv * S;
+      for (let y = Math.floor(cy - 7); y <= cy + 7; y++) {
+        for (let x = Math.floor(cx - 7); x <= cx + 7; x++) {
+          const d = Math.hypot(x - cx, y - cy) / 7;
+          if (d < 1) height[y * S + x] -= (1 - d * d) * 0.6;
+        }
+      }
+    }
+  }
+  const seam = (x, y) => Math.min(x, S - 1 - x, y, S - 1 - y) < 3; // junta entre paineis
+  for (let y = 0; y < S; y++) for (let x = 0; x < S; x++) if (seam(x, y)) height[y * S + x] = -0.4;
+
+  const color = createImage(S, S);
+  fillImage(color, (x, y, c) => {
+    const i = y * S + x;
+    const stain = smooth(0.55, 0.8, stains[i]); // escorrido/sujeira mais escura
+    let l = 0.62 + (base[i] - 0.5) * 0.12 - stain * 0.12 + Math.min(0, height[i]) * 0.35;
+    if (seam(x, y)) l = 0.36;
+    c[0] = l * 1.02; c[1] = l; c[2] = l * 0.95; // cinza levemente quente
+  });
+  writePng('concrete_color', color);
+  writePng('concrete_normal', normalFromHeight(height, S, S, 3));
+}
+
+/** Quadriculado 2 x 2 (preto/branco) da linha de chegada; o material repete na largura. */
+function finishChecker() {
+  const S = 256;
+  const img = createImage(S, S);
+  fillImage(img, (x, y, c) => {
+    const dark = (x < S / 2) !== (y < S / 2);
+    const l = dark ? 0.06 : 0.92;
+    c[0] = c[1] = c[2] = l;
+  });
+  writePng('finish_checker', img);
+}
+
 // UV checker
 
 function uvChecker() {
@@ -512,3 +565,5 @@ guardrail(createRng(SEED + 4));
 kartAtlas(createRng(SEED + 5));
 kartAtlasRelief(); // sem ruido: nao usa RNG
 uvChecker();
+concrete(createRng(SEED + 6));
+finishChecker();

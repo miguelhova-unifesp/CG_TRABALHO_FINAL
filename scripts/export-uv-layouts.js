@@ -5,7 +5,7 @@ import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { PNG } from 'pngjs';
-import { TRACK_GEN } from '../src/config/tuning.js';
+import { KART_TYPES, TRACK_GEN } from '../src/config/tuning.js';
 import { getKartGeometries } from '../src/kart/kartModel.js';
 import { HELMET_TEXTURE_SIZE } from '../src/kart/kartUV.js';
 import { TEST_TRACK } from '../src/track/trackData.js';
@@ -109,7 +109,7 @@ function kartLayouts() {
     ['torso', [0, 200, 255]],
     ['head', [0, 255, 120]],
   ];
-  for (const type of ['sport', 'sedan']) {
+  for (const type of Object.keys(KART_TYPES)) {
     const g = getKartGeometries(type);
     const c = createCanvas(atlas.width, atlas.height);
     uvBackground(c, atlas, [0, 1, 0, 1], [1, 1], true);

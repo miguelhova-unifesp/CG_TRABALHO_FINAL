@@ -1,12 +1,14 @@
 // Modelo fisico proprio do kart 
 import { Vector3 } from 'three';
-import { DRIFT, DT, KART_TYPES, OFFROAD, PHYSICS, STEERING } from '../config/tuning.js';
-import { savePrevious } from './kartState.js';
+import { DRIFT, DT, KART_TYPES, MINITURBO, OFFROAD, PHYSICS, STEERING } from '../config/tuning.js';
+import { collideWithRails } from './collisions.js';
+import { clearStepEvents, savePrevious } from './kartState.js';
+import { chargeMiniturbo, endMiniturbo, tickBoost } from './miniturbo.js';
 
 // Temporarios reutilizados 
 const _forward = new Vector3();
 const _left = new Vector3();
-const _surface = { onAsphalt: true, index: 0, lateral: 0 };
+const _surface = { onAsphalt: true, index: 0, lateral: 0, offset: 0, s: 0, lx: 0, lz: 0 };
 
 function clamp(v, min, max) {
   return v < min ? min : v > max ? max : v;
@@ -18,10 +20,12 @@ function clamp(v, min, max) {
  asfalto, sem freio. O lado fica travado (driftDir). Sai: soltou o botao, freou, saiu do asfalto
  ou vF < exitSpeed. driftAmount faz a rampa da aderencia nos dois sentidos.
  */
-function updateDrift(state, input, steer, brake, vF, offroad) {
+function updateDrift(state, kart, input, steer, brake, vF, vL, offroad) {
   if (!input.drift) state.driftLatch = false;
   if (state.drifting) {
     if (!input.drift || brake > 0 || offroad || vF < DRIFT.exitSpeed) {
+      // soltar o botao andando normal = boost; frear/sair do asfalto/ficar lento = cancela
+      endMiniturbo(state, !input.drift && brake === 0 && !offroad && vF >= DRIFT.exitSpeed);
       state.drifting = false;
       state.driftDir = 0;
       state.driftTime = 0;
@@ -30,7 +34,7 @@ function updateDrift(state, input, steer, brake, vF, offroad) {
     input.drift &&
     !state.driftLatch &&
     Math.abs(steer) >= DRIFT.minSteer &&
-    vF >= DRIFT.minSpeed &&
+    vF >= DRIFT.minSpeed * kart.drift.minSpeedScale &&
     !offroad &&
     brake === 0
   ) {
@@ -41,6 +45,7 @@ function updateDrift(state, input, steer, brake, vF, offroad) {
   }
   if (state.drifting) {
     state.driftTime += DT;
+    chargeMiniturbo(state, vF, vL);
     state.driftAmount = Math.min(1, state.driftAmount + DT / DRIFT.enterTime);
   } else {
     state.driftAmount = Math.max(0, state.driftAmount - DT / DRIFT.exitTime);
@@ -56,6 +61,7 @@ function updateDrift(state, input, steer, brake, vF, offroad) {
 
 export function stepKart(state, input, track) {
   savePrevious(state);
+  clearStepEvents(state);
   const kart = KART_TYPES[state.type];
 
   // Base local: frente (+Z) e esquerda (+X) no mundo
@@ -73,12 +79,12 @@ export function stepKart(state, input, track) {
   const off = !_surface.onAsphalt;
   const steer = clamp(input.steer, -1, 1);
   const brakeIn = clamp(input.brake, 0, 1);
-  updateDrift(state, input, steer, brakeIn, vF, off);
+  updateDrift(state, kart, input, steer, brakeIn, vF, vL, off);
   const drift = state.driftAmount;
 
   const engineAccel = kart.engineAccel * (off ? OFFROAD.accelFactor : 1);
   // Drift = aderencia lateral menor (rampa por driftAmount); sem drift, drift = 0 e nada muda
-  const grip = kart.lateralGrip * (off ? OFFROAD.gripFactor : 1) * (1 + (DRIFT.gripFactor - 1) * drift);
+  const grip = kart.lateralGrip * (off ? OFFROAD.gripFactor : 1) * (1 + (DRIFT.gripFactor * kart.drift.gripScale - 1) * drift);
   const rolling = PHYSICS.rollingResistance + (off ? OFFROAD.extraDrag : 0);
 
   // Longitudinal: motor com queda quadratica ate maxSpeed, freio, re
@@ -88,6 +94,13 @@ export function stepKart(state, input, track) {
   if (throttle > 0) {
     const ratio = vF > 0 ? vF / kart.maxSpeed : 0;
     accel += engineAccel * throttle * Math.max(0, 1 - ratio * ratio);
+  }
+  if (state.boostTime > 0) {
+    // Boost: empurrao extra (com o acelerador ou nao) que vai a zero em maxSpeed + speedBonus
+    const k = state.boostLevel - 1;
+    const cap = kart.maxSpeed + MINITURBO.speedBonus[k];
+    const ratio = vF > 0 ? vF / cap : 0;
+    accel += MINITURBO.boostAccel[k] * Math.max(0, 1 - ratio * ratio) * (off ? OFFROAD.accelFactor : 1);
   }
   if (brake > 0) {
     if (vF > PHYSICS.reverseThreshold) accel -= PHYSICS.brakeDecel * brake;
@@ -107,7 +120,8 @@ export function stepKart(state, input, track) {
   // velocidade em vez de frear. Nunca passa da velocidade de antes (retention <= 1).
   if (drift > 0 && vF > 0) {
     const after = Math.hypot(vF, vL);
-    const target = after + (speedBefore - after) * DRIFT.speedRetention * drift;
+    const retention = Math.min(1, DRIFT.speedRetention * kart.drift.retentionScale);
+    const target = after + (speedBefore - after) * retention * drift;
     vF = Math.sqrt(Math.max(0, target * target - vL * vL));
   }
 
@@ -126,7 +140,7 @@ export function stepKart(state, input, track) {
     const angle = into >= 0
       ? DRIFT.steerNeutral + (DRIFT.steerInner - DRIFT.steerNeutral) * into
       : DRIFT.steerNeutral + (DRIFT.steerOuter - DRIFT.steerNeutral) * -into;
-    target = -state.driftDir * angle; // steer +1 (direita) = yaw negativo
+    target = -state.driftDir * angle * kart.drift.steerScale; // steer +1 (direita) = yaw negativo
   } else {
     const s = Math.abs(vF) / STEERING.steerFalloffSpeed;
     target = -steer * (STEERING.maxSteer / (1 + s * s));
@@ -136,4 +150,8 @@ export function stepKart(state, input, track) {
 
   // Yaw por bicicleta cinematica: sem velocidade, nao vira
   state.heading += ((vF * Math.tan(state.steerAngle)) / kart.wheelBase) * DT;
+
+  // Guard rails: empurra de volta para a pista e tira velocidade (physics/collisions.js)
+  collideWithRails(state, track);
+  tickBoost(state);
 }

@@ -1,8 +1,10 @@
 import { describe, expect, it } from 'vitest';
+import { KART_TYPES } from '../src/config/tuning.js';
 import { getKartGeometries } from '../src/kart/kartModel.js';
 import {
   ATLAS_RECTS,
   ATLAS_SIZE,
+  BODY_FRAME,
   HELMET_LAYOUT,
   HELMET_SPHERE,
   HELMET_TEXTURE_SIZE,
@@ -44,7 +46,7 @@ describe('atlas do kart', () => {
   });
 });
 
-for (const type of ['sport', 'sedan']) {
+for (const type of Object.keys(KART_TYPES)) {
   describe(`UVs do kart ${type}`, () => {
     const g = getKartGeometries(type);
     const bodyRects = ['bodySide', 'bodyTop', 'bodyFront', 'bodyBack'].map((k) => uvRect(ATLAS_RECTS[k]));
@@ -56,6 +58,18 @@ for (const type of ['sport', 'sedan']) {
         expect(Number.isFinite(u) && Number.isFinite(v)).toBe(true);
         expect(bodyRects.some((r) => inside(u, v, r))).toBe(true);
       }
+    });
+
+    it('carcaca: cabe inteira na caixa BODY_FRAME da projecao (nenhum vertice fora)', () => {
+      const box = g.body.boundingBox;
+      const F = BODY_FRAME;
+      const e = 1e-4; // os vertices sao float32 (o sedan encosta exatamente em +-0.68)
+      expect(box.min.x).toBeGreaterThanOrEqual(F.xMin - e);
+      expect(box.max.x).toBeLessThanOrEqual(F.xMax + e);
+      expect(box.min.y).toBeGreaterThanOrEqual(F.yMin - e);
+      expect(box.max.y).toBeLessThanOrEqual(F.yMax + e);
+      expect(box.min.z).toBeGreaterThanOrEqual(F.zMin - e);
+      expect(box.max.z).toBeLessThanOrEqual(F.zMax + e);
     });
 
     it('carcaca: densidade uniforme (px por metro) em todas as projecoes', () => {

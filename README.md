@@ -4,42 +4,109 @@ Jogo de corrida de kart em 3D feito com [Three.js](https://threejs.org/)
 
 ## Sobre o jogo
 
-A proposta é uma corrida de 3 voltas em uma pista com 4 karts: o jogador e 3
-adversários controlados por IA. A mecânica central é o **drift**: segurar a derrapagem nas curvas
-carrega um miniturbo que dá um impulso na saída.
+Corrida de kart em 3D, no navegador (Three.js, WebGL2): **1 pista de ~1.230 m**, **4 karts** (o jogador e 3
+adversários com IA, cada um com um tipo de carro diferente) e **3 voltas**. A mecânica central é o **drift**:
+segurar a derrapagem nas curvas carrega um **miniturbo** em 3 níveis que dá um impulso na saída, e os
+pontos da partida vêm da posição final, da volta mais rápida e, principalmente, de drifts bem concluídos.
+
+Projeto final de Computação Gráfica (UNIFESP). Grupo: Guilherme Ferro e Miguel Hova.
 
 Alguns pontos técnicos do projeto:
 
 - **Física própria**, sem engines prontas (cannon-es, rapier etc.), com simulação em passo fixo
   de 60 Hz e renderização interpolada entre os estados.
 
-- **Pista gerada a partir de uma spline** (`CatmullRomCurve3`): asfalto, grama, zebras, guard
-  rails, waypoints e checkpoints saem dos mesmos pontos de controle.
+- **Pista gerada a partir de uma spline** (`CatmullRomCurve3`, 25 pontos de controle): asfalto, zebras, guard
+  rails, túnel, linha de chegada, cenário, 160 waypoints, 16 checkpoints e pontos de respawn saem dos mesmos
+  pontos. Para mudar a pista, mude os pontos.
 
-- **Modelo hierárquico do kart**, com animação procedural (rodas, esterço, rolagem do chassi).
-  Os 4 karts usam a mesma geometria e variam só cor, número e detalhes.
+- **Modelo hierárquico do kart** (21 nós), com animação procedural: rodas, esterço, chassi que rola e arfa,
+  volante e braços que seguem o esterço visual e a cabeça que olha para onde o kart vai.
+  Os 4 karts usam a mesma geometria e variam só tipo (perfil e medidas), cor, número, aerofólio e capacete.
 
 - **IA que "dirige como o jogador"**: os adversários geram os mesmos comandos do teclado
-  (acelerar, frear, virar, drift), sem mexer direto na física.
+  (acelerar, frear, virar, drift), sem mexer direto na física e sem trapaça. Perseguição pura nos waypoints,
+  velocidade pela curvatura e drift nas curvas fechadas, com 3 personalidades.
 
-- **Simulação determinística** (RNG com seed), o que permite replay a partir dos inputs.
+- **Simulação determinística** (RNG com seed, passo fixo): a mesma configuração dá a mesma corrida, bit a bit
+  (testado). O replay grava *snapshots* do estado dos 4 karts num buffer circular.
+
+- **Colisões próprias** (cápsulas no plano XZ): guard rails e kart contra kart, com consequências no combo e
+  no miniturbo.
+
+## Como jogar
+
+```bash
+npm install
+npm run dev        # abre http://localhost:5173
+```
+
+1. No **menu**, escolha o carro (clique ou `←`/`→`), a cor, o número e o aerofólio (opcionais) e aperte
+   `Enter` ou **Começar corrida**. Os outros 3 tipos viram os adversários. **Controles** mostra as teclas.
+2. A **contagem** (3, 2, 1, VAI!) trava todo mundo na largada: ninguém se move antes do "VAI".
+3. Dirija 3 voltas. **Drift:** segure `Espaço` e vire; o miniturbo carrega com o ângulo de deriva e a velocidade
+   (azul → laranja → roxo na barra do HUD). **Solte o `Espaço`** para disparar o boost do nível atual. Frear,
+   bater ou sair do asfalto cancela o turbo.
+4. Cruzou a linha na 3ª volta: **bandeirada**, o **replay** do final (pule com `Enter`/`Esc`) e a **tela de
+   resultado**: VITÓRIA (1º lugar) ou DERROTA (com a posição), classificação, tempos por volta, pontuação por
+   categoria e o recorde pessoal. **Reiniciar** (`Enter`) repete com o mesmo carro; **Menu** (`Esc`) volta à escolha.
+
+### Regras da corrida
+
+- **Voltas por checkpoint:** os 16 checkpoints são validados por progresso ao longo da spline, **em ordem** e
+  para a frente; atalho, andar de ré e respawn não contam. A volta 1 começa ao cruzar a linha de largada.
+- **Posições em tempo real** por (checkpoints validados = voltas + último checkpoint, progresso no trecho).
+- **Fim:** depois que o jogador termina, os adversários seguem até terminar ou por 30 s; quem não terminar
+  recebe um tempo estimado, para a classificação fechar. **Vitória** = terminar em 1º; **derrota** = qualquer
+  outra posição.
+- **Respawn** (`R`, ou automático: 4 s fora do asfalto, 3 s preso, 2,5 s de ré na pista): volta parado ao
+  último ponto de respawn já alcançado, alinhado com a pista. A mesma regra vale para a IA.
+- **Colisões:** guard rail (perde velocidade, quica e escorrega) e kart contra kart (troca de impulso).
+  Bater zera a carga do miniturbo e o combo.
+- **Fora do asfalto:** menos aceleração e menos aderência (e perde pontos).
+
+### Pontuação
+
+| fonte | regra | valor |
+|---|---|---|
+| posição final | tabela | 1º 1000 · 2º 600 · 3º 350 · 4º 150 |
+| volta mais rápida da corrida | bônus | +200 |
+| drift | ∝ ângulo de deriva × velocidade × tempo, somado ao terminar o drift, vezes o combo | ~36 pts/s no sport |
+| combo de drift | sobe 1 a cada drift concluído **com miniturbo e sem bater**; zera em batida | ×1 a ×5 |
+| batida | rail / kart | −30 / −40 (com intervalo de 0,6 s) |
+| fora do asfalto | por segundo | −15/s |
+
+A pontuação aparece no HUD durante a corrida (com o popup "+174 DRIFT x3") e é detalhada no final. Detalhes e
+motivos em [docs/SCORING.md](docs/SCORING.md).
+
+### Os 4 carros
+
+| carro | personalidade |
+|---|---|
+| **Sport** | baixo e ágil: o que mais acelera e o que mais derrapa de lado; bom para aprender o drift |
+| **Sedan** | aderente e previsível: curva firme, drift contido, mais lento na reta |
+| **Gol** | hatch compacto: entra no drift com pouca velocidade e carrega o turbo rápido; o mais lento na reta |
+| **Ford** | picape baixa: o mais rápido na reta, acelera devagar; drift estável e longo, turbo lento |
+
+Cada tipo tem os 3 parâmetros (`maxSpeed`, `engineAccel`, `lateralGrip`) e um bloco de multiplicadores de drift
+em `config/tuning.js` (ver [docs/PHYSICS.md](docs/PHYSICS.md)).
 
 ### Estado atual
 
-- kart dirigível com física própria (aceleração, freio, ré, aderência lateral, grama mais lenta);
-- **drift**: segurar Espaço e virar faz o kart derrapar de lado numa curva mais fechada, quase sem
-  perder velocidade (ver [docs/PHYSICS.md](docs/PHYSICS.md));
-- 2 tipos de carcaça (*sport* e *sedan*) sobre o mesmo modelo hierárquico;
-- pista de teste provisória gerada pela spline, com zebras e guard rails (só visuais);
-- câmera de perseguição em terceira pessoa;
-- texturas PNG (asfalto, grama, zebra, guard rail, atlas do kart) com UVs gerados, um
-  modo debug de texturas e luz (ver [Modo debug](#modo-debug-texturas-e-luz)) e capacete com
+Implementado e testado (360 testes automáticos em 20 arquivos):
+
+- física própria: aceleração, freio, ré, aderência, grama, **drift**, **miniturbo** (3 níveis) e **colisões**;
+- **pista final** com reta de largada, curva ampla, "S" encadeados, grampo de 180°, **túnel** e curva final;
+  linha de chegada, cenário procedural, waypoints, checkpoints e respawn gerados da spline;
+- **4 tipos de carro** com drifts diferentes, sobre o mesmo modelo hierárquico;
+- **IA** dos 3 adversários (3 personalidades), **corrida completa** (menu, contagem, voltas, posições,
+  bandeirada, resultado, reiniciar), **pontuação**, **recordes pessoais** (`localStorage`) e **replay**;
+- menu com preview 3D, HUD completo com mini-mapa, tela de resultado, câmera 3ª/1ª pessoa, pausa e gamepad;
+- texturas PNG (asfalto, grama, zebra, guard rail, concreto, linha de chegada, atlas do kart) com UVs
+  gerados, um modo debug de texturas e luz (ver [Modo debug](#modo-debug-texturas-e-luz)) e capacete com
   faixa e número desenhados em `CanvasTexture` por kart.
 
-Ainda **não** implementados: miniturbo, adversários com IA, voltas e checkpoints,
-pontuação, HUD de corrida, colisões entre karts e com os guard rails
-
-
+Limitações conhecidas (e o que não foi feito) em [docs/CHECKLIST.md](docs/CHECKLIST.md).
 
 ### Pré-requisitos
 
@@ -61,7 +128,14 @@ node --version
 | Virar à esquerda              | `A` ou `←`      |
 | Virar à direita               | `D` ou `→`      |
 | Drift (segurar + virar)       | `Espaço`        |
-| Voltar ao grid de largada     | `R`             |
+| Respawn (último ponto alcançado) | `R`          |
+| Câmera 3ª pessoa / 1ª pessoa (no capacete) | `C` |
+| Pausar                        | `Esc` ou `P`    |
+| Confirmar (menu, resultado)   | `Enter`         |
+
+Gamepad (opcional): analógico esquerdo esterça, RT/A acelera, LT/B freia, RB/X faz o drift, Y respawn,
+LB câmera, Start pausa. O teclado esterça com uma rampa curta (0,12 s) fora do drift; com o `Espaço`
+segurado o esterço continua digital, como no ajuste original do drift.
 
 ### Modo debug (texturas e luz)
 
@@ -79,7 +153,7 @@ continua igual. As teclas aparecem no painel do canto superior esquerdo e podem 
 | Ligar/desligar a luz hemisférica                                  | `1`   |
 | Ligar/desligar o sol (e a sombra)                                 | `2`   |
 | Painel de layouts UV (pista, kart, pneu, capacete) com "baixar PNG" | `U` |
-| Câmera de perseguição / câmera de inspeção                        | `C`   |
+| Câmera de perseguição / câmera de inspeção                        | `I`   |
 | Próximo alvo da inspeção (jogador, sedan, emenda, grampo)         | `V`   |
 | Esconder/mostrar o painel (para screenshots)                      | `H`   |
 
@@ -115,7 +189,7 @@ em [`src/kart/`](src/kart/) e os detalhes em [docs/KART_MODEL.md](docs/KART_MODE
 
 ### Modelagem hierárquica (grafo de cena)
 
-O kart é uma árvore de 15 nós (`Object3D`). Cada nó guarda só a sua **transformação local**
+O kart é uma árvore de 21 nós (`Object3D`). Cada nó guarda só a sua **transformação local**
 (translação, rotação e escala em relação ao pai). A matriz de mundo é a composição das matrizes
 de todos os ancestrais:
 
@@ -128,13 +202,17 @@ Por isso, mover o `root` leva o kart inteiro junto, e girar um nó afeta só a s
 
 ```
 root            posição e direção do kart (vêm da física)
-├─ chassis      reservado para rolagem/arfagem da carroceria
+├─ chassis      rola e arfa (animação procedural)
 │  ├─ body      carcaça
 │  ├─ windows   cabine de vidro
 │  ├─ number    placa com o número
+│  ├─ wing      aerofólio traseiro (opcional por kart)
+│  ├─ exhaust   escapamento (a chama do boost nasce aqui)
+│  ├─ steeringColumn / steeringWheel   coluna e volante (gira com o esterço visual)
+│  ├─ armL, armR   braços do ombro até a mão no volante
 │  └─ driver    piloto, posicionado no banco
 │     ├─ torso
-│     └─ head
+│     └─ head   olha para onde o kart realmente vai
 │        └─ helmet
 ├─ steerFL → wheelFL    pivô de esterço → giro da roda
 ├─ steerFR → wheelFR
@@ -171,7 +249,7 @@ curvas de **Bézier quadráticas e cúbicas** (bico, traseira arredondada, vidro
 
 A cabine usa a mesma técnica, com um perfil próprio e um pouco mais estreita que a carcaça.
 
-Os **dois tipos de kart** (*sport* e *sedan*) mudam só os dados desses perfis e algumas medidas
+Os **quatro tipos de kart** (*sport*, *sedan*, *gol* e *ford*) mudam só os dados desses perfis e algumas medidas
 ([`kartShapes.js`](src/kart/kartShapes.js)). A hierarquia, os nomes dos nós e os pivôs são
 idênticos, então a animação, a câmera e a física tratam qualquer kart da mesma forma.
 
@@ -239,6 +317,10 @@ escreve nele:
   anterior e o atual, usando a fração `alpha` do acumulador. O movimento fica suave em qualquer
   taxa de quadros.
 - **Esterço:** o ângulo das rodas vindo da física vai para `rotation.y` dos pivôs `steerF*`.
+- **Chassi, volante, braços e cabeça:** o chassi rola para fora da curva (aceleração lateral = velocidade ×
+  taxa de guinada) e mergulha na frenagem; o volante gira com o esterço visual das rodas (no drift, o
+  contra-esterço), os braços vão do ombro à mão no aro e a cabeça gira para a direção real do movimento
+  (ver [docs/KART_MODEL.md](docs/KART_MODEL.md)).
 - **Giro das rodas:** usa a condição de **rolar sem deslizar**, `ω = v / r`. A cada frame, o
   ângulo acumulado aumenta `(v / r) · Δt` e é aplicado em `rotation.x` das quatro rodas. Esse
   acumulador é visual e fica no próprio modelo, fora do estado da física.
@@ -247,22 +329,26 @@ escreve nele:
 
 ```
 src/
-  main.js       # ponto de entrada: renderer, cena e game loop
-  core/         # loop com passo fixo, entrada do teclado, RNG com seed
-  config/       # tuning.js: todos os parâmetros de física, IA e pontuação
-  track/        # pista gerada a partir da spline
-  physics/      # física do kart
-  kart/         # modelo hierárquico e animação procedural
-  render/       # câmera, luzes e materiais
-tests/          # testes automatizados
-docs/           # documentação detalhada de cada sistema
+  main.js       # bootstrap (carrega o CSS e cria o jogo)
+  game.js       # orquestrador: renderer, cena, menu, corrida, replay e resultados
+  core/         # loop com passo fixo, entrada (teclado/gamepad), RNG com seed
+  config/       # tuning.js: TODOS os números de física, IA, pontuação, câmeras e animação
+  track/        # pista gerada da spline: malhas, túnel, chegada, cenário, waypoints, checkpoints
+  physics/      # física do kart: modelo, drift, miniturbo, colisões
+  kart/         # modelo hierárquico, formas por tipo, UV, animação procedural, volante/braços
+  ai/           # adversários: perseguição pura, velocidade por curvatura, drift
+  race/         # simulação sem DOM, voltas, ranking, estados, pontuação, respawn, replay, recordes
+  render/       # câmeras (3ª/1ª pessoa/TV), luzes, materiais, partículas, modo debug
+  ui/           # menu, HUD, resultado, mini-mapa, CSS
+tests/          # testes automatizados (Vitest)
+docs/           # documentação detalhada de cada sistema (+ CHECKLIST.md da entrega)
 ```
 
 A documentação de cada sistema fica em [`docs/`](docs/): física ([PHYSICS.md](docs/PHYSICS.md)),
-pista ([TRACK.md](docs/TRACK.md)), IA ([AI.md](docs/AI.md)), modelo do kart
+pista e corrida ([TRACK.md](docs/TRACK.md)), IA ([AI.md](docs/AI.md)), modelo do kart
 ([KART_MODEL.md](docs/KART_MODEL.md)), pontuação ([SCORING.md](docs/SCORING.md)), ajuste de
-valores ([TUNING.md](docs/TUNING.md)) e o registro de decisões de design
-([DECISIONS.md](docs/DECISIONS.md)).
+valores ([TUNING.md](docs/TUNING.md)), texturas ([TEXTURES.md](docs/TEXTURES.md)), o registro de decisões
+de design ([DECISIONS.md](docs/DECISIONS.md)) e a checklist final ([CHECKLIST.md](docs/CHECKLIST.md)).
 
 
 ## Como rodar

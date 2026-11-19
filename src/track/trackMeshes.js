@@ -37,7 +37,7 @@ export function fitTileLength(total, nominal) {
  Acumula faixas (strips) numa geometria so. Cada faixa tem `rows` linhas (count + 1, com a de
  fechamento) e `k` vertices por linha; os triangulos sao orientados pela normal pedida.
  */
-function createStripBuilder() {
+export function createStripBuilder() {
   const positions = [];
   const normals = [];
   const uvs = [];
