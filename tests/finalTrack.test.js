@@ -204,7 +204,7 @@ describe('tunel', () => {
     for (let face = 0; face < 6; face++) {
       const first = face * rows * 2;
       expect(uv.getY(first)).toBe(0);
-      // v segue o arco da linha MEDIA da face (mesma convencao de zebras e rails)
+      // o v segue a linha do meio da face, igual nas zebras e nos rails
       const mid = (r, axis) => (pos[axis](first + r * 2) + pos[axis](first + r * 2 + 1)) / 2;
       for (let r = 1; r < rows; r++) {
         const a = first + r * 2, b = first + (r - 1) * 2;

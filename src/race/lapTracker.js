@@ -1,11 +1,10 @@
-// Voltas e checkpoints por PROGRESSO ao longo da spline (arco s), nao por caixa de colisao: um kart rapido
-// nunca "pula" um checkpoint e nao ha o que atravessar. Os checkpoints (TrackLayout.checkpoints, em arco)
-// so contam EM ORDEM; o 0 e a linha de chegada (s = 0). Atalhos, respawns e andar para tras nao
-// geram checkpoint: saltos de arco acima de RACE.maxStepArc em um passo so ressincronizam.
+// Controle de voltas. Em vez de caixas de colisao, usamos a posicao ao longo da pista (s): assim um
+// kart rapido nao tem como "pular" um checkpoint. Os checkpoints tem que ser passados em ordem e o 0
+// e a linha de chegada. Se o s pular muito num passo so (respawn, atalho) nao conta nada.
 //
-//   cpCount   checkpoints validados desde o inicio (cruzar a linha de largada = 1)
-//   laps      voltas completas (cruzar a linha de novo depois de passar por todos os checkpoints)
-//   next      indice do proximo checkpoint esperado (0 = a propria linha)
+//   cpCount   quantos checkpoints ja passou (cruzar a largada conta 1)
+//   laps      voltas completas
+//   next      proximo checkpoint esperado (0 = a linha)
 import { DT, RACE } from '../config/tuning.js';
 import { arcDelta } from './respawn.js';
 
@@ -18,10 +17,9 @@ import { arcDelta } from './respawn.js';
  * @property {number} laps voltas completas
  * @property {number} lapStart tempo (s de corrida) em que a volta atual comecou
  * @property {number[]} lapTimes tempo de cada volta completa (s)
- * @property {number} lastCpArc arco do ultimo checkpoint validado (0 = a linha, antes de cruzar)
- * @property {number} lastCpTime tempo em que o validou (desempate no ranking)
- * @property {number} segment progresso desde o ultimo checkpoint validado (m; negativo = ainda atras dele,
- *   ex.: no grid, antes da linha)
+ * @property {number} lastCpArc s do ultimo checkpoint
+ * @property {number} lastCpTime quando passou nele (usado pra desempatar)
+ * @property {number} segment quanto andou desde o ultimo checkpoint (m). Negativo no grid, antes da linha
  * @property {boolean} finished completou totalLaps
  * @property {number} finishTime tempo (s de corrida) em que cruzou a linha pela ultima vez
  * @property {number} prevS arco no passo anterior
@@ -39,7 +37,7 @@ export function createLapTracker(layout, totalLaps, s = 0) {
   return t;
 }
 
-/** Volta ao inicio (reiniciar a corrida). */
+// zera tudo (reiniciar)
 export function resetLapTracker(t, s) {
   t.next = 0;
   t.started = false;
@@ -55,14 +53,14 @@ export function resetLapTracker(t, s) {
   t.segment = arcDelta(t.layout.length, 0, s);
 }
 
-/** Respawn/teleporte: so troca a referencia de arco, sem contar nada. */
+// depois de um respawn: so atualiza o s, sem contar checkpoint
 export function resyncLapTracker(t, s) {
   t.prevS = s;
   t.segment = arcDelta(t.layout.length, t.lastCpArc, s);
 }
 
 /**
- * Um passo: atualiza o progresso e valida o checkpoint esperado se o kart o cruzou para frente.
+ * Atualiza o progresso e confere se passou pelo proximo checkpoint.
  * @param {LapTracker} t
  * @param {number} s arco atual (m)
  * @param {number} now tempo de corrida ao fim deste passo (s)
@@ -77,10 +75,10 @@ export function updateLapTracker(t, s, now) {
 
   if (!t.finished && d > 0 && d <= RACE.maxStepArc) {
     const target = checkpoints[t.next];
-    let ahead = (target - prev) % L; // distancia (para frente) do passo anterior ate o checkpoint esperado
+    let ahead = (target - prev) % L; // quanto faltava pro checkpoint no passo anterior
     if (ahead < 0) ahead += L;
     if (ahead <= d) {
-      const when = now - DT + (ahead / d) * DT; // instante do cruzamento, interpolado dentro do passo
+      const when = now - DT + (ahead / d) * DT; // momento exato em que cruzou (interpolado)
       t.cpCount++;
       t.lastCpArc = target;
       t.lastCpTime = when;
@@ -95,7 +93,7 @@ export function updateLapTracker(t, s, now) {
             t.finishTime = when;
           }
         } else {
-          t.started = true; // 1o cruzamento da linha: comeca a volta 1 (nao e uma volta completa)
+          t.started = true; // primeira vez cruzando a linha: comeca a volta 1
         }
         t.lapStart = when;
       }
@@ -107,8 +105,7 @@ export function updateLapTracker(t, s, now) {
 }
 
 /**
- * Distancia percorrida desde a linha de largada (m): negativa no grid, 0 ao cruzar a linha, cresce
- * continuamente. Mesma base do ranking.
+ * Distancia total desde a largada (m). E negativa no grid.
  * @param {LapTracker} t
  */
 export function raceDistance(t) {

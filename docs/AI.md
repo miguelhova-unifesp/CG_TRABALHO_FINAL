@@ -15,7 +15,7 @@ chamada uma vez por passo de 60 Hz, imediatamente antes da fisica (`raceSim.step
 - Os adversarios nao tem nenhum bonus: mesma fisica, mesmos limites de motor/aderencia/drift do tipo
   de carro. Nada de rubber-band.
 - Teste: a IA nao altera o estado que le e o input sai sempre em faixas validas.
-- Determinismo (regra 6): o unico "acaso" e o erro de esterco, do RNG com seed (`AI.seed + vaga do grid`).
+- Determinismo (regra 6): o unico "acaso" e o erro de direcao, do RNG com seed (`AI.seed + vaga do grid`).
   Mesma configuracao = mesma corrida, bit a bit (teste).
 
 ## O que ela calcula a cada passo
@@ -27,15 +27,15 @@ chamada uma vez por passo de 60 Hz, imediatamente antes da fisica (`raceSim.step
 3. ponto de mira                waypoint a (lookBase + lookGain * v) metros a frente, deslocado de lado
 4. curvatura pedida             perseguicao pura: k = 2 sen(alfa) / d
 5. drift                        liga/desliga com histerese
-6. comandos                     esterco, acelerador, freio, botao de drift
+6. comandos                     direcao, acelerador, freio, botao de drift
 7. recuperacao                  preso -> re
-8. erro de esterco              ruido suave com seed
+8. erro de direcao              ruido suave com seed
 ```
 
 ### 1. Velocidade-alvo pela curvatura (freia antes das curvas)
 
 `v_curva[k]` e a maior velocidade com que a **direcao normal do tipo** ainda faz a curvatura do
-waypoint `k`. Vem da propria fisica: o esterco cai com a velocidade,
+waypoint `k`. Vem da propria fisica: a direcao cai com a velocidade,
 `k_max(v) = tan(maxSteer / (1 + (v / steerFalloffSpeed)^2)) / entre-eixos`, e a IA acha por bisecao a
 maior `v` com `k_max(v) * cornerMargin >= |curvatura|` (tabela calculada uma vez por IA). O limite de
 cada waypoint e trazido ate o kart pela freada que o perfil conta ter: `v^2 = v_curva^2 + 2 a d`. O
@@ -48,13 +48,13 @@ freia por causa de curva.
 O ponto de mira esta na linha de waypoints (160, da spline) a `ld = lookBase + lookGain * v`
 (limitado a 5-32 m), com o desvio lateral do perfil (`lineOffset`, que diminui ate 0 nas curvas
 fechadas) mais o desvio de outros karts, sempre dentro do asfalto (`edgeMargin`). Pelo arco ate o ponto,
-`k = 2 sen(alfa) / d`, e o esterco do input e `-atan(k * entre-eixos) / esterco_maximo(v)`. No drift
+`k = 2 sen(alfa) / d`, e a direcao do input e `-atan(k * entre-eixos) / direcao_maxima(v)`. No drift
 a direcao de referencia e a da **velocidade** (a trajetoria real), nao a do nariz.
 
 ### 3. Drift nas curvas fechadas e aproveitamento do miniturbo
 
 O drift tem uma faixa de curvatura que nao depende da velocidade: a trajetoria tem curvatura
-`cos(deriva) * tan(esterco) / entre-eixos`, entre o esterco neutro (arco mais aberto) e o interno
+`cos(deriva) * tan(direcao) / entre-eixos`, entre a direcao neutra (arco mais aberto) e a interna
 (mais fechado), cada um escalado pelo `steerScale` do tipo. A IA usa o drift numa curva quando:
 
 - a direcao normal obrigaria a ir abaixo de `slowCurveFraction` (80%) da velocidade maxima, **e**
@@ -66,10 +66,10 @@ so podem ser feitas freando. Isso depende do tipo: no grampo (raio ~15-20 m) spo
 drifam; o ford ainda carrega pouca deriva e o gol entra mais cedo.
 
 - **Entrada:** quando a curva de drift esta a menos de `v * driftEntryWindow * perfil.drift` metros a
-  frente, com velocidade acima do minimo de drift do tipo, aperta o botao com o esterco todo para o lado
+  frente, com velocidade acima do minimo de drift do tipo, aperta o botao com a direcao toda para o lado
   da curva (isso define o lado do drift).
-- **Dentro:** acelerador a fundo, nunca freia (frear cancela o drift). Escolhe, entre o contra-esterco
-  e o esterco interno, o angulo que da a curvatura pedida (inverte a funcao do drift na fisica) e
+- **Dentro:** acelerador a fundo, nunca freia (frear cancela o drift). Escolhe, entre a contra-direcao
+  e a direcao interna, o angulo que da a curvatura pedida (inverte a funcao do drift na fisica) e
   segue o ponto de mira.
 - **Saida:** solta o botao quando a curva a frente fica mais aberta que `driftExitScale` x a curvatura
   minima de drift, ou quando o lado da curva troca (nos "S" solta e entra de novo no outro lado).
@@ -85,7 +85,7 @@ drifam; o ford ainda carrega pouca deriva e o gol entra mais cedo.
 | `brakeDecel` | 17 | 15 | 13 | freada que conta ter (maior = freia mais tarde) |
 | `lookBase` / `lookGain` | 5 / 0.30 | 6 / 0.35 | 7 / 0.40 | distancia de mira |
 | `lineOffset` | +1.0 m | -1.0 m | 0 | desvio lateral da linha |
-| `steerNoise` | 0.05 | 0.03 | 0.02 | erro de esterco (RNG com seed) |
+| `steerNoise` | 0.05 | 0.03 | 0.02 | erro de direcao (RNG com seed) |
 | `drift` | 1.2 | 1.0 | 0.8 | 0 = nunca; maior = entra mais cedo |
 | `avoidance` | 1.6 m | 2.4 m | 3.2 m | quanto desvia de outro kart |
 
@@ -103,7 +103,7 @@ m/s). Se ele esta bem a frente e alinhado, nao passa da velocidade dele (`follow
 ### 6. Recuperacao
 
 - Tentando andar (`throttle > 0`) a menos de `stuckSpeed` por `stuckTime` (0,8 s): engata a **re**
-  por `reverseTime` (1,4 s), com o esterco invertido (na re o yaw inverte) para apontar o nariz ao ponto.
+  por `reverseTime` (1,4 s), com a direcao invertida (na re o yaw inverte) para apontar o nariz ao ponto.
 - Virado para o lado errado (>~109 graus com a pista) e devagar: gira o nariz de frente para a pista.
 - Se ainda assim ficar presa, vale a regra de respawn de `race/respawn.js`, **a mesma do jogador**
   (a IA nunca se teleporta sozinha). Nos testes e nas simulacoes completas isso nunca aconteceu.

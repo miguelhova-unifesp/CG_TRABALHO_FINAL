@@ -1,22 +1,22 @@
-// Materiais e texturas. Compartilhados entre os 4 karts; so cor e numero sao por instancia.
+// Materiais e texturas. Os karts compartilham quase tudo, so a cor e o numero sao de cada um.
 import { CanvasTexture, DoubleSide, MeshStandardMaterial, RepeatWrapping, SRGBColorSpace, Vector2 } from 'three';
 import { loadTexture } from './textures.js';
 
-// Quantas vezes cada textura repete dentro de 1 unidade de UV da malha (inteiro: emenda continua).
-// Asfalto: UV = 12 m x ~12 m -> tile de 4 m. Grama, zebra e rail ja tem UV em tiles.
+// Quantas vezes a textura repete em 1 unidade de UV (tem que ser inteiro senao a emenda aparece).
+// No asfalto 1 UV = ~12 m, entao repete 3x (tile de 4 m). Os outros ja vem em tiles.
 const ASPHALT_REPEAT = [3, 3];
 
-// Repeat do UV checker na zebra (u = 1 m, v = 2 m): celulas quadradas no mundo. Os outros
-// materiais usam (1, 1). Lido por render/demoMode.js.
+// Repeat do xadrez de debug na zebra (u = 1 m, v = 2 m) pra os quadrados nao ficarem esticados.
+// Nos outros materiais e (1, 1).
 const CURB_CHECKER_REPEAT = [1, 2];
 
-// Quadriculado da chegada (finish_checker.png = 2 x 2 quadrados): no chao, 16 quadrados na largura de
-// 12 m e 2 no comprimento de 1,6 m (0,75 x 0,8 m); na viga do portico, ~1 m por quadrado.
+// Xadrez da chegada (a imagem tem 2x2 quadrados). No chao fica com uns 16 quadrados na largura
+// e no portico mais ou menos 1 m por quadrado.
 const FINISH_LINE_REPEAT = [8, 1];
 const FINISH_BANNER_REPEAT = [8, 1];
 
-// Modo debug "sem textura" (render/demoMode.js): cor lisa aproximando a media de cada textura, para
-// comparar so a contribuicao da textura com a mesma luz. Materiais sem entrada mantem a propria cor.
+// Cores usadas no modo debug "sem textura" (mais ou menos a media de cada textura).
+// Quem nao esta aqui mantem a cor que ja tinha.
 const UNTEXTURED_COLOR = {
   asphalt: 0x5b5d63,
   grass: 0x4f8f34,
@@ -33,7 +33,7 @@ const UNTEXTURED_COLOR = {
 
 let shared = null;
 
-/** Materiais compartilhados. Chamar configureTextures(renderer) antes (anisotropia). */
+// materiais compartilhados (chamar configureTextures antes)
 export function getMaterials() {
   if (shared) return shared;
   const textures = {
@@ -46,10 +46,10 @@ export function getMaterials() {
     railNormal: loadTexture('guardrail_normal'),
     railRoughness: loadTexture('guardrail_roughness'),
     kartAtlas: loadTexture('kart_atlas', { color: true, clamp: true }),
-    // Mesmo layout do atlas, com relevo/rugosidade so na banda e na tampa do pneu (resto neutro)
+    // mesmo layout do atlas, mas so o pneu tem relevo/rugosidade
     kartAtlasNormal: loadTexture('kart_atlas_normal', { clamp: true }),
     kartAtlasRoughness: loadTexture('kart_atlas_roughness', { clamp: true }),
-    // Concreto do tunel e da arquibancada: UV em metros / TRACK_GEN.tunnel.uvTile (1 painel por tile)
+    // concreto do tunel e da arquibancada
     concreteColor: loadTexture('concrete_color', { color: true }),
     concreteNormal: loadTexture('concrete_normal'),
     finishLine: loadTexture('finish_checker', { color: true, repeat: FINISH_LINE_REPEAT }),
@@ -71,7 +71,7 @@ export function getMaterials() {
       normalMap: textures.railNormal,
       roughnessMap: textures.railRoughness,
       roughness: 1,
-      metalness: 0.35, // sem envMap, metal alto fica escuro: so o especular do sol
+      metalness: 0.35, // sem envMap, metal muito alto fica escuro
     }),
     glass: new MeshStandardMaterial({
       color: 0x16202b,
@@ -81,7 +81,7 @@ export function getMaterials() {
       opacity: 0.55,
       depthWrite: false,
     }),
-    // roughness = 1 multiplica o roughnessMap (borracha ~0.9, sulcos 1, aro metalico ~0.45)
+    // roughness 1 porque quem manda e o roughnessMap
     tireTread: new MeshStandardMaterial({
       map: atlas,
       normalMap: textures.kartAtlasNormal,
@@ -102,7 +102,7 @@ export function getMaterials() {
       normalMap: textures.concreteNormal,
       roughness: 0.92,
     }),
-    // polygonOffset: a faixa fica 6 mm acima do asfalto; o offset garante que nunca "brigue" com ele
+    // polygonOffset pra faixa nao piscar com o asfalto embaixo
     finishLine: new MeshStandardMaterial({
       map: textures.finishLine,
       roughness: 0.7,
@@ -112,7 +112,7 @@ export function getMaterials() {
     }),
     finishBanner: new MeshStandardMaterial({ map: textures.finishBanner, roughness: 0.6 }),
     gantry: new MeshStandardMaterial({ color: 0x3a3f47, roughness: 0.45, metalness: 0.6 }),
-    // pecas do kart sem textura: aerofolio/volante/coluna (plastico escuro) e escapamento (metal)
+    // pecas sem textura: plastico escuro (aerofolio, volante) e metal (escapamento)
     carbon: new MeshStandardMaterial({ color: 0x1b1e25, roughness: 0.5, metalness: 0.25 }),
     metal: new MeshStandardMaterial({ color: 0x9aa0a8, roughness: 0.32, metalness: 0.85 }),
     textures,
@@ -131,7 +131,7 @@ export function disposeMaterials() {
 }
 
 /**
- * Placa de numero desenhada em canvas (por instancia)
+ * Desenha a placa com o numero num canvas
  * @param {number} number
  */
 export function createNumberTexture(number) {
@@ -153,16 +153,16 @@ export function createNumberTexture(number) {
   return texture;
 }
 
-/** Cor hex (0xRRGGBB) escalada por k, como string CSS. */
+// escurece/clareia uma cor hex e devolve como string CSS
 function cssColor(hex, k = 1) {
   const c = [16, 8, 0].map((sh) => Math.round(((hex >> sh) & 255) * k));
   return `rgb(${c[0]}, ${c[1]}, ${c[2]})`;
 }
 
 /**
- * Capacete desenhado em canvas (por instancia): base na cor do kart, faixa de corrida do topo ate a
- * nuca, faixa escura no equador, borda escura embaixo e o numero nos 2 lados e na nuca.
- * Coordenadas: x = u * width (longitude), y = (1 - v) * height (topo do canvas = topo do capacete).
+ * Desenha a textura do capacete: cor do kart, uma faixa de cima ate a nuca, uma faixa escura
+ * no meio e o numero dos lados e atras.
+ * x do canvas = u, y = 1 - v (o topo do canvas e o topo do capacete).
  * @param {{ color: number, number: number, size: { width: number, height: number },
  *   layout: typeof import('../kart/kartUV.js').HELMET_LAYOUT }} options
  */
@@ -175,20 +175,20 @@ export function createHelmetTexture({ color, number, size, layout }) {
   const yOf = (v) => (1 - v) * H;
   const equatorY = yOf(layout.equatorV);
 
-  // Disco do numero (~5 cm de raio): centro um pouco acima do equador
+  // circulo do numero, um pouco acima do meio
   const r = H * 0.17;
   const cy = equatorY - r * 0.95;
 
   g.fillStyle = cssColor(color);
   g.fillRect(0, 0, W, H);
 
-  // Faixa escura (tom da cor do kart) logo abaixo do equador, dando a volta inteira
+  // faixa escura dando a volta
   g.fillStyle = cssColor(color, 0.45);
   g.fillRect(0, equatorY + H * 0.04, W, H * 0.08);
 
-  // Faixa de corrida branca com filetes escuros: do topo da viseira ate a nuca, por cima
+  // faixa branca por cima, da viseira ate a nuca
   const stripe = W * 0.05;
-  const stripeEnd = cy - r - 4; // termina antes do numero da nuca
+  const stripeEnd = cy - r - 4; // para antes do numero de tras
   for (const u of [layout.front, layout.back]) {
     const x = u * W;
     g.fillStyle = cssColor(color, 0.45);
@@ -197,17 +197,17 @@ export function createHelmetTexture({ color, number, size, layout }) {
     g.fillRect(x - stripe / 2, 0, stripe, stripeEnd);
   }
 
-  // Borda inferior (acabamento de borracha)
+  // borda de baixo
   g.fillStyle = '#16161a';
   g.fillRect(0, H * 0.9, W, H * 0.1);
 
-  // Numero: disco branco centrado acima do equador; nos lados e na nuca (a viseira fica na frente)
+  // numeros (na frente nao porque e a viseira)
   const label = String(number);
   g.font = `bold ${Math.round(r * (label.length > 1 ? 1.15 : 1.4))}px sans-serif`;
   g.textAlign = 'center';
   g.textBaseline = 'middle';
   for (const u of [layout.left, layout.back, layout.right, layout.right + 1]) {
-    const cx = u * W; // right = 0 e 1: as 2 metades do disco se encontram na emenda do UV
+    const cx = u * W; // o da direita fica em u = 0, metade de cada lado da emenda
     g.fillStyle = '#f4f4f0';
     g.beginPath();
     g.arc(cx, cy, r, 0, Math.PI * 2);
@@ -222,6 +222,6 @@ export function createHelmetTexture({ color, number, size, layout }) {
   const texture = new CanvasTexture(canvas);
   texture.name = `helmet-${number}`;
   texture.colorSpace = SRGBColorSpace;
-  texture.wrapS = RepeatWrapping; // u da a volta: os vertices do polo passam um pouco de 1
+  texture.wrapS = RepeatWrapping; // o u passa um pouco de 1 no polo
   return texture;
 }

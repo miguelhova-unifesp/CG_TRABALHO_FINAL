@@ -1,6 +1,6 @@
-// Cenario procedural: arvores, placas de chevron nas curvas fechadas, cones e arquibancada na reta.
-// planScenery (puro, RNG com seed, testado) decide ONDE; createScenery monta as malhas (InstancedMesh).
-// Tudo sai da spline e da seed (regra 5 e 6): sem modelos externos.
+// Cenario: arvores, placas de curva, cones e a arquibancada.
+// planScenery escolhe onde cada coisa vai (com o RNG com seed, entao e sempre igual) e
+// createScenery monta as malhas usando InstancedMesh.
 import {
   BoxGeometry,
   CanvasTexture,
@@ -25,32 +25,31 @@ import { samplePose, wrapArc } from './trackGeometry.js';
 
 const TRUNK_HEIGHT = 2.2; // m
 const CROWN_HEIGHT = 4.6; // m
-const CONE_SPACING = 3; // m - entre cones ao longo da curva
-const SIGN_SIZE = [1.6, 0.9]; // m - placa de chevron
-const SIGN_HEIGHT = 1.3; // m - centro da placa
-const STAND_ROOF_HEIGHT = 3; // m - acima do degrau mais alto
-const STAND_MARGIN = 6; // m - em volta da arquibancada, sem arvores
+const CONE_SPACING = 3; // m - distancia entre cones
+const SIGN_SIZE = [1.6, 0.9]; // m - tamanho da placa
+const SIGN_HEIGHT = 1.3; // m - altura do centro da placa
+const STAND_ROOF_HEIGHT = 3; // m - altura do teto acima do ultimo degrau
+const STAND_MARGIN = 6; // m - area sem arvore em volta da arquibancada
 
 /**
  * @typedef {object} SceneryPlan
  * @property {Array<{ x: number, z: number, scale: number, rotation: number, tone: number }>} trees
- * @property {Array<{ x: number, z: number, heading: number, dir: number }>} signs dir = +1 curva a
- *   esquerda, -1 a direita (lado para onde o chevron aponta); heading = placa virada para quem chega
+ * @property {Array<{ x: number, z: number, heading: number, dir: number }>} signs dir = +1 se a curva
+ *   e pra esquerda e -1 pra direita; heading deixa a placa virada pra quem vem chegando
  * @property {Array<{ x: number, z: number }>} cones
  * @property {{ x: number, z: number, heading: number, length: number, offset: number }} grandstand
- *   centro da frente da arquibancada; heading da pista ali (a arquibancada cresce para a esquerda)
+ *   centro da frente da arquibancada e heading da pista nesse ponto
  */
 
 /**
- * Trechos com raio menor que SCENERY.signMaxRadius: devolve o apice (amostra de maior curvatura) de
- * cada trecho contiguo.
+ * Acha as curvas fechadas (raio < signMaxRadius) e devolve o ponto mais fechado de cada uma.
  * @param {import('./trackGeometry.js').TrackSamples} samples
  */
 export function tightCurveApexes(samples) {
   const { count, curvature } = samples;
   const kMin = 1 / SCENERY.signMaxRadius;
   const apexes = [];
-  // comeca numa amostra fora de curva para nao partir um trecho na emenda
+  // comeca fora de curva pra nao cortar uma curva no meio da emenda
   let start = 0;
   while (start < count && Math.abs(curvature[start]) >= kMin) start++;
   let best = -1;
@@ -78,13 +77,13 @@ export function planScenery(samples, query) {
   const pose = { x: 0, z: 0, heading: 0 };
   const info = { onAsphalt: false, index: 0, lateral: 0, offset: 0, s: 0 };
 
-  // Arquibancada: lado esquerdo da reta principal, de `from` a `to` em volta da linha de chegada
+  // arquibancada no lado esquerdo da reta, perto da chegada
   const gs = SCENERY.grandstand;
   const depth = gs.steps * gs.stepDepth;
   samplePose(samples, (gs.from + gs.to) / 2, gs.offset, pose);
   const grandstand = { x: pose.x, z: pose.z, heading: pose.heading, length: gs.to - gs.from, offset: gs.offset };
 
-  // Curvas fechadas: chevrons por fora, cones por dentro
+  // curvas fechadas: placas do lado de fora e cones do lado de dentro
   const signs = [];
   const cones = [];
   for (const i of tightCurveApexes(samples)) {
@@ -102,7 +101,7 @@ export function planScenery(samples, query) {
     }
   }
 
-  // Arvores: sorteadas na area da grama, longe da pista e fora da arquibancada
+  // arvores em posicoes aleatorias na grama, longe da pista e da arquibancada
   let minX = Infinity, maxX = -Infinity, minZ = Infinity, maxZ = -Infinity;
   for (let i = 0; i < samples.count; i++) {
     minX = Math.min(minX, samples.px[i]);
@@ -132,7 +131,7 @@ export function planScenery(samples, query) {
   return { trees, signs, cones, grandstand };
 }
 
-/** Placa de chevron (">>" preto no amarelo), desenhada em canvas. */
+// desenha a placa de curva (">>" preto no amarelo) num canvas
 function createChevronTexture() {
   const canvas = document.createElement('canvas');
   canvas.width = 256;
@@ -162,13 +161,13 @@ function createChevronTexture() {
 
 /**
  * @param {SceneryPlan} plan
- * @param {{ concrete: import('three').Material }} materials (o concreto e compartilhado com o tunel)
+ * @param {{ concrete: import('three').Material }} materials (mesmo concreto do tunel)
  * @returns {{ group: Group, dispose: () => void }}
  */
 export function createScenery(plan, materials) {
   const group = new Group();
   group.name = 'scenery';
-  const owned = []; // geometrias, materiais e texturas criados aqui (dispose)
+  const owned = []; // tudo que foi criado aqui, pra dar dispose depois
   const own = (x) => (owned.push(x), x);
 
   const m = new Matrix4();
@@ -182,7 +181,7 @@ export function createScenery(plan, materials) {
     mesh.setMatrixAt(k, m.compose(p.set(x, y, z), q, sc.set(s, s, s)));
   };
 
-  // Arvores: tronco + copa conica (low poly), cor da copa variando por arvore
+  // arvores: tronco + cone (low poly), cada uma com um tom de verde
   const trunkGeo = own(new CylinderGeometry(0.22, 0.32, TRUNK_HEIGHT, 7).translate(0, TRUNK_HEIGHT / 2, 0));
   const crownGeo = own(new ConeGeometry(1.8, CROWN_HEIGHT, 8).translate(0, TRUNK_HEIGHT + CROWN_HEIGHT / 2 - 0.4, 0));
   const trunkMat = own(new MeshStandardMaterial({ color: 0x6b4a2f, roughness: 0.9 }));
@@ -198,7 +197,7 @@ export function createScenery(plan, materials) {
   trunks.name = 'treeTrunks';
   crowns.name = 'treeCrowns';
 
-  // Placas: chevron apontando para o lado da curva (textura espelhada para as curvas a esquerda)
+  // placas: pras curvas a esquerda a textura e espelhada
   const chevron = own(createChevronTexture());
   const chevronLeft = own(chevron.clone());
   chevronLeft.repeat.x = -1;
@@ -223,7 +222,7 @@ export function createScenery(plan, materials) {
   posts.count = plan.signs.length;
   posts.name = 'signPosts';
 
-  // Cones laranja
+  // cones
   const coneGeo = own(new ConeGeometry(0.22, 0.6, 12).translate(0, 0.3, 0));
   const coneMat = own(new MeshStandardMaterial({ color: 0xff6a13, roughness: 0.6 }));
   const cones = new InstancedMesh(coneGeo, coneMat, Math.max(1, plan.cones.length));
@@ -232,8 +231,8 @@ export function createScenery(plan, materials) {
   cones.castShadow = true;
   cones.name = 'cones';
 
-  // Arquibancada: degraus de concreto, fileiras de assentos coloridos e cobertura sobre 2 pilares.
-  // Montada no espaco local (X = afastando da pista para a esquerda, Z = ao longo da reta).
+  // arquibancada: degraus, cadeiras coloridas e um teto em 2 pilares.
+  // monta em coordenadas locais (X se afasta da pista, Z vai ao longo da reta) e depois posiciona
   const gs = SCENERY.grandstand;
   const stand = new Group();
   stand.name = 'grandstand';

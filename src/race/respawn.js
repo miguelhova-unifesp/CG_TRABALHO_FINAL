@@ -1,24 +1,22 @@
-// Respawn: a MESMA regra para o jogador e para a IA (regra 4: a IA nunca mexe na posicao; se ficar
-// presa, quem a recoloca e esta regra, igual faria com o jogador). Tempos em passos de DT (regra 1).
+// Respawn. Funciona igual pro jogador e pra IA (a IA nunca se teleporta sozinha, e sempre por aqui).
 //
-// Progresso "ja alcancado": o indice do ultimo ponto de respawn passado andando para frente. Avancos
-// maiores que RESPAWN.maxSkip pontos de uma vez (atalho, ou ser empurrado longe) nao contam, e andar
-// para tras nao faz o indice voltar.
+// O kart volta pro ultimo ponto de respawn que passou andando pra frente. Se pular muitos pontos de
+// uma vez (atalho, empurrao) nao conta, e andar pra tras nao faz voltar o ponto.
 import { DT, RESPAWN } from '../config/tuning.js';
 import { resetKartState } from '../physics/kartState.js';
 
 /**
- * Estado de respawn de um kart (fora da fisica: e regra de corrida).
+ * Dados de respawn de um kart.
  * @typedef {object} RespawnRecord
  * @property {number} respawnIndex ultimo ponto de respawn alcancado
  * @property {number} s arco atual na pista (m)
  * @property {number} offset distancia com sinal ate a linha central (m)
- * @property {number} offTrackTime fora do asfalto seguido (s)
- * @property {number} stuckTime tentando andar sem sair do lugar (s)
- * @property {number} wrongWayTime andando para tras ao longo da pista (s)
- * @property {boolean} requested pedido manual (tecla R) para o proximo passo
- * @property {'' | 'manual' | 'offtrack' | 'stuck' | 'wrongway'} respawned motivo, so no passo do respawn
- * @property {number} count quantos respawns na corrida
+ * @property {number} offTrackTime ha quanto tempo esta fora do asfalto (s)
+ * @property {number} stuckTime ha quanto tempo esta preso (s)
+ * @property {number} wrongWayTime ha quanto tempo esta na contramao (s)
+ * @property {boolean} requested apertou R
+ * @property {'' | 'manual' | 'offtrack' | 'stuck' | 'wrongway'} respawned motivo (so no passo em que aconteceu)
+ * @property {number} count quantos respawns ja teve
  */
 
 /** @returns {RespawnRecord} */
@@ -36,14 +34,14 @@ export function createRespawnRecord() {
   };
 }
 
-/** Indice do ponto de respawn em s ou logo atras dele. */
+// ponto de respawn em s ou logo antes
 export function respawnIndexAt(layout, s) {
   const n = layout.respawns.count;
   return Math.min(n - 1, Math.floor((s / layout.length) * n));
 }
 
 /**
- * Comeca (ou recomeca) o registro na posicao s (ex.: vaga do grid).
+ * Comeca o registro na posicao s (ex.: no grid).
  * @param {RespawnRecord} rec
  * @param {import('../track/trackLayout.js').TrackLayout} layout
  * @param {number} s
@@ -54,7 +52,7 @@ export function resetRespawnRecord(rec, layout, s) {
   rec.s = s;
 }
 
-/** Diferenca de arco b - a pelo caminho mais curto, em [-L/2, L/2). */
+// b - a pelo caminho mais curto na volta
 export function arcDelta(L, a, b) {
   let d = (b - a) % L;
   if (d >= L / 2) d -= L;
@@ -63,8 +61,8 @@ export function arcDelta(L, a, b) {
 }
 
 /**
- * Coloca o kart parado no ponto de respawn alcancado, alinhado com a pista. Se outro kart estiver
- * perto do ponto, desloca para um lado (ou o outro).
+ * Coloca o kart parado no ponto de respawn, alinhado com a pista. Se tiver outro kart ali, joga
+ * pro lado.
  * @param {import('../physics/kartState.js').KartState} state
  * @param {RespawnRecord} rec
  * @param {import('../track/trackLayout.js').TrackLayout} layout
@@ -100,7 +98,7 @@ export function respawnKart(state, rec, layout, all) {
 }
 
 /**
- * Um passo da regra de respawn, depois da fisica e das colisoes.
+ * Checa se precisa de respawn (roda depois da fisica).
  * @param {RespawnRecord} rec
  * @param {import('../physics/kartState.js').KartState} state
  * @param {import('../physics/kartState.js').KartInput} input
@@ -116,7 +114,7 @@ export function updateRespawn(rec, state, input, info, layout, all) {
   rec.offset = info.offset;
   rec.respawned = '';
 
-  // progresso: so avanca para frente e de pouco em pouco
+  // so avanca o ponto de respawn indo pra frente e aos poucos
   const n = layout.respawns.count;
   const k = respawnIndexAt(layout, info.s);
   const ahead = (k - rec.respawnIndex + n) % n;
@@ -128,7 +126,7 @@ export function updateRespawn(rec, state, input, info, layout, all) {
   rec.stuckTime = trying && speed < RESPAWN.stuckSpeed ? rec.stuckTime + DT : 0;
   rec.wrongWayTime = ds / DT < -RESPAWN.wrongWaySpeed ? rec.wrongWayTime + DT : 0;
 
-  // meio passo de folga: n * DT somado em ponto flutuante fica um tiquinho abaixo de n / 60
+  // meio passo de folga por causa de erro de ponto flutuante
   const reached = (t, limit) => t >= limit - DT / 2;
   let reason = '';
   if (rec.requested) reason = 'manual';

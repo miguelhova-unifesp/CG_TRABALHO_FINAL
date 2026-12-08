@@ -1,4 +1,4 @@
-// Formatacao de tempos, posicoes e cores para as telas.
+// funcoes pra formatar tempo, posicao e cor
 
 /** Segundos -> m:ss.mmm */
 export function formatTime(seconds) {

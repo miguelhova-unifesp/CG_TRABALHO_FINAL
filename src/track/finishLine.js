@@ -1,17 +1,17 @@
-// Linha de chegada visivel em s = 0: faixa quadriculada no asfalto + portico com faixa quadriculada.
-// Posicao e orientacao saem da spline (samplePose), nada e posicionado a mao.
+// Linha de chegada (s = 0): a faixa xadrez no chao e o portico em cima.
+// A posicao vem da spline, entao se a pista mudar a chegada acompanha.
 import { BoxGeometry, BufferAttribute, BufferGeometry, Group, Mesh } from 'three';
 import { TRACK_GEN } from '../config/tuning.js';
 import { samplePose } from './trackGeometry.js';
 
-const LINE_LIFT = 0.006; // m - acima do asfalto (com polygonOffset no material, sem z-fighting)
-const POST_SIZE = 0.45; // m - secao dos postes
-const BEAM_HEIGHT = 1.2; // m - altura da viga (faixa quadriculada nas 2 faces)
+const LINE_LIFT = 0.006; // m - um pouco acima do asfalto pra nao dar z-fighting
+const POST_SIZE = 0.45; // m - grossura dos postes
+const BEAM_HEIGHT = 1.2; // m - altura da viga
 const BEAM_DEPTH = 0.5; // m
 
 /**
- * Faixa de largura = asfalto, comprimento TRACK_GEN.finishLine.length centrado em s = 0.
- * u: 0 na borda esquerda, 1 na direita; v: 0 antes da linha, 1 depois.
+ * Quad da faixa no chao, da largura do asfalto e centrado em s = 0.
+ * u vai de 0 (esquerda) a 1 (direita), v de 0 (antes) a 1 (depois).
  * @param {import('./trackGeometry.js').TrackSamples} samples
  */
 export function createFinishLineGeometry(samples) {
@@ -32,8 +32,7 @@ export function createFinishLineGeometry(samples) {
   geometry.setAttribute('position', new BufferAttribute(new Float32Array(positions), 3));
   geometry.setAttribute('normal', new BufferAttribute(new Float32Array([0, 1, 0, 0, 1, 0, 0, 1, 0, 0, 1, 0]), 3));
   geometry.setAttribute('uv', new BufferAttribute(new Float32Array(uvs), 2));
-  // vertices: 0 = antes/esq, 1 = antes/dir, 2 = depois/esq, 3 = depois/dir; triangulos virados
-  // para +Y (o teste confere)
+  // 0 = antes/esq, 1 = antes/dir, 2 = depois/esq, 3 = depois/dir (triangulos virados pra cima)
   geometry.setIndex([0, 1, 2, 2, 1, 3]);
   geometry.computeBoundingSphere();
   return geometry;
@@ -54,7 +53,7 @@ export function createFinishLine(samples, materials) {
   line.name = 'finishStripe';
   line.receiveShadow = true;
 
-  // Portico montado no espaco local da linha (X = lateral, Z = sentido da corrida) e girado pelo heading
+  // monta o portico em coordenadas locais e depois gira pelo heading da pista
   const gantry = new Group();
   const pose = samplePose(samples, 0, 0);
   gantry.position.set(pose.x, 0, pose.z);
@@ -67,7 +66,7 @@ export function createFinishLine(samples, materials) {
     post.castShadow = true;
     gantry.add(post);
   }
-  // BoxGeometry: grupos +x, -x, +y, -y, +z, -z -> faixa quadriculada nas faces da frente e de tras
+  // ordem das faces do BoxGeometry: +x, -x, +y, -y, +z, -z. o xadrez vai so na frente e atras
   const m = materials;
   const beam = new Mesh(beamGeometry, [m.gantry, m.gantry, m.gantry, m.gantry, m.finishBanner, m.finishBanner]);
   beam.position.y = gantryHeight + BEAM_HEIGHT / 2;

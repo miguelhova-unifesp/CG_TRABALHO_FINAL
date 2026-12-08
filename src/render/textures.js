@@ -1,11 +1,11 @@
-// Carregamento das texturas PNG de public/textures/ (geradas por scripts/generate-textures.js).
+// Carrega as texturas PNG de public/textures/ (que sao geradas pelo scripts/generate-textures.js).
 import { ClampToEdgeWrapping, RepeatWrapping, SRGBColorSpace, TextureLoader } from 'three';
 
 const loader = new TextureLoader();
 let anisotropy = 1;
 
 /**
- * Chamar antes de getMaterials(): usa a anisotropia maxima da GPU em todas as texturas.
+ * Chamar antes do getMaterials(). Pega a anisotropia maxima que a GPU aguenta.
  * @param {import('three').WebGLRenderer} renderer
  */
 export function configureTextures(renderer) {
@@ -26,6 +26,6 @@ export function loadTexture(name, { color = false, repeat = [1, 1], clamp = fals
   texture.wrapS = texture.wrapT = clamp ? ClampToEdgeWrapping : RepeatWrapping;
   texture.repeat.set(repeat[0], repeat[1]);
   texture.anisotropy = anisotropy;
-  // mipmaps: padrao do three (generateMipmaps + LinearMipmapLinearFilter)
+  // mipmap fica no padrao do three
   return texture;
 }

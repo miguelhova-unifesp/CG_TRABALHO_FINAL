@@ -92,8 +92,8 @@ describe('UV sem esticar ao longo do tracado', () => {
   });
 
   it('zebras e rails: razao v / arco constante (= 1 / tile) ao longo da faixa', () => {
-    // Ponto medio de cada linha da faixa: na zebra e a propria linha media (exato); na face do rail
-    // fica a railThickness / 2 da linha media, entao a razao varia 1 - k * 0.05 (< 1% no grampo).
+    // na zebra o ponto do meio e exatamente a linha media; no rail fica um pouquinho deslocado,
+    // entao a razao varia menos de 1% (no grampo)
     for (const [name, key, tol] of [['zebras', 'curb', 1e-3], ['guard rails', 'rail', 0.01]]) {
       const { geometry: g, across: a, n } = meshes[name];
       const pos = g.attributes.position;
@@ -123,8 +123,8 @@ describe('UV sem esticar ao longo do tracado', () => {
   });
 
   it('nas bordas do asfalto o fator de escala e 1 nas retas e 1 - k*d nas curvas', () => {
-    // Limitacao documentada (docs/TRACK.md): faixa de largura constante numa curva nao desenrola
-    // sem distorcao. Aqui so confirmamos que o erro e o geometrico esperado, nada alem disso.
+    // numa curva uma faixa de largura constante sempre distorce um pouco o UV (ver docs/TRACK.md).
+    // aqui so confere se o erro e o esperado
     const g = meshes.asfalto.geometry;
     const a = meshes.asfalto.across;
     const pos = g.attributes.position;
@@ -134,7 +134,7 @@ describe('UV sem esticar ao longo do tracado', () => {
       const i = (r - 1) % samples.count, j = r % samples.count;
       const cross = samples.tx[i] * samples.tz[j] - samples.tz[i] * samples.tx[j];
       const ds = samples.length / samples.count;
-      const kappa = -Math.asin(Math.max(-1, Math.min(1, cross))) / ds; // + = curva a esquerda (heading cresce)
+      const kappa = -Math.asin(Math.max(-1, Math.min(1, cross))) / ds; // + = curva pra esquerda
       const dv = g.attributes.uv.getY(r * a) - g.attributes.uv.getY((r - 1) * a);
       // vertice 0 = borda esquerda (d = +half)
       const edge = Math.hypot(pos.getX(r * a) - pos.getX((r - 1) * a), pos.getZ(r * a) - pos.getZ((r - 1) * a));

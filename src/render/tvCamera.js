@@ -1,14 +1,14 @@
-// Camera de TV do replay: tomadas fixas ao lado da pista que trocam de tempos em tempos e acompanham o kart
-// do jogador; perto da linha de chegada ela fica no portico e pega a bandeirada. So render (nao toca na
-// simulacao). Posicoes saem da spline (samplePose): mudar a pista muda as tomadas.
+// Camera de TV do replay. Fica parada do lado da pista olhando pro jogador e troca de lugar de
+// tempos em tempos. Perto da chegada ela vai pro portico pra pegar a bandeirada.
 import { PerspectiveCamera, Vector3 } from 'three';
 import { TV } from '../config/tuning.js';
 import { samplePose } from '../track/trackGeometry.js';
 
 /**
- * Escolhe a tomada. Pura (testada): perto da linha de chegada = 'finish'; no tunel (ou com a tomada caindo
- * nele) = 'follow' (segue o kart por tras, porque uma camera ao lado da pista ficaria atras da parede); senao
- * uma tomada da lista que troca a cada TV.cutSeconds, alternando o lado da pista.
+ * Escolhe qual posicao de camera usar:
+ * - perto da chegada: 'finish'
+ * - no tunel: 'follow' (vai atras do kart, senao a camera ficaria do outro lado da parede)
+ * - no resto: uma das posicoes da lista, trocando a cada TV.cutSeconds e alternando o lado
  * @param {number} time s desde o inicio do replay
  * @param {number} s arco do kart na pista (m)
  * @param {number} length comprimento da volta (m)
@@ -16,7 +16,7 @@ import { samplePose } from '../track/trackGeometry.js';
  * @returns {{ key: number, finish: boolean, follow: boolean, shot: number, side: 1 | -1 }}
  */
 export function chooseTvShot(time, s, length, tunnel = null) {
-  const toLine = Math.min(s, length - s); // distancia ate a linha, antes ou depois
+  const toLine = Math.min(s, length - s); // distancia ate a linha (antes ou depois)
   if (toLine < TV.finishDistance) return { key: -1, finish: true, follow: false, shot: 0, side: 1 };
   const index = Math.floor(time / TV.cutSeconds);
   const shot = index % TV.shots.length;
@@ -28,18 +28,18 @@ export function chooseTvShot(time, s, length, tunnel = null) {
 /**
  * @param {number} aspect
  * @param {import('../track/trackGeometry.js').TrackSamples} samples
- * @param {{ start: number, end: number } | null} [tunnel] trecho do tunel (a camera nunca fica atras da parede dele)
+ * @param {{ start: number, end: number } | null} [tunnel] trecho do tunel
  */
 export function createTvCamera(aspect, samples, tunnel = null) {
   const camera = new PerspectiveCamera(TV.shots[0].fov, aspect, 0.1, 1000);
   const look = new Vector3();
   const aim = new Vector3();
   const pose = { x: 0, z: 0, heading: 0 };
-  let key = null; // tomada atual (null = ainda nao escolheu)
+  let key = null; // posicao atual (null = nenhuma ainda)
 
   return {
     camera,
-    /** Volta ao inicio (novo replay). */
+    // reseta pra um replay novo
     reset() {
       key = null;
     },
@@ -52,7 +52,7 @@ export function createTvCamera(aspect, samples, tunnel = null) {
     update(target, s, time, frameTime) {
       const pick = chooseTvShot(time, s, samples.length, tunnel);
       if (pick.follow) {
-        // segue por tras, dentro da pista (a posicao anda com o kart a cada frame)
+        // vai atras do kart
         samplePose(samples, s - TV.followBehind, 0, pose);
         camera.position.set(pose.x, TV.followHeight, pose.z);
         if (key !== -2) {
@@ -62,7 +62,7 @@ export function createTvCamera(aspect, samples, tunnel = null) {
           key = -2;
         }
       } else if (pick.key !== key) {
-        // corte: posiciona a camera a frente/atras do kart (no momento do corte) ao lado da pista
+        // trocou de posicao: coloca a camera do lado da pista, um pouco a frente do kart
         if (pick.finish) {
           samplePose(samples, 0, TV.finishLateral, pose);
           camera.position.set(pose.x, TV.finishHeight, pose.z);

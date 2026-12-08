@@ -4,7 +4,7 @@ import { PARTICLES } from '../src/config/tuning.js';
 import { createParticles } from '../src/render/particles.js';
 import { createKartState } from '../src/physics/kartState.js';
 
-/** Modelo minimo com os nos que o emissor usa (o real precisa de DOM para as texturas). */
+// modelo simplificado so com os nos que as particulas usam
 function fakeKart() {
   const state = createKartState({ type: 'sport', x: 0, z: 0, heading: 0.3 });
   state.velocity.set(2, 0, 20);

@@ -14,14 +14,14 @@ capturas de tela e leitura do estado); **J** = precisa ser testado jogando (sens
 | requisito | onde | verif. |
 |---|---|---|
 | controles da jogabilidade | `core/input.js` (W/A/S/D e setas, Espaco, R, C, Esc/P, Enter, gamepad); tela "Controles" em `ui/menu.js` | T `input.test.js`, N |
-| movimentacao do kart do jogador | `physics/kartPhysics.js` (`stepKart`): motor, freio, re, aderencia lateral, esterco, grama | T `physics.test.js` |
+| movimentacao do kart do jogador | `physics/kartPhysics.js` (`stepKart`): motor, freio, re, aderencia lateral, direcao, grama | T `physics.test.js` |
 | acelerar, frear/re, esterçar | `physics/kartPhysics.js`, `core/input.js` | T |
 | drift | `physics/kartPhysics.js` (`updateDrift`, aderencia baixa, lado travado, rampas); `docs/PHYSICS.md` | T `physics.test.js`, J |
 | miniturbo/boost | `physics/miniturbo.js` + empurrao em `kartPhysics.js`; faiscas e chama em `render/particles.js`; barra no HUD | T `miniturbo.test.js`, `particles.test.js`, N, J |
 | respawn | `race/respawn.js` (tecla `R` e automatico), integrado em `race/raceSim.js` | T `collisions.test.js` |
 | trocar camera | `C` em `game.js`; 1a pessoa em `render/camera.js` (`createFirstPersonCamera`) + `kart/kartModel.js` (`setCockpitView`) | T `cameras.test.js`, N |
 | pausar | `Esc`/`P` -> `race/race.js` (`togglePause`); sobreposicao em `ui/hud.js`; pausa sozinha com a aba em 2o plano | T `race.test.js`, N |
-| controles respondendo bem | rampa de esterco so fora do drift (`INPUT.steerRampTime`), passo fixo de 60 Hz com render interpolado | T `input.test.js`, J |
+| controles respondendo bem | rampa de direcao so fora do drift (`INPUT.steerRampTime`), passo fixo de 60 Hz com render interpolado | T `input.test.js`, J |
 
 ### Interacoes e regras
 
@@ -78,7 +78,7 @@ capturas de tela e leitura do estado); **J** = precisa ser testado jogando (sens
 | 6. Corrida e regras | feito: estados, contagem, grid 2x2, voltas, posicoes, vitoria/derrota, fim com estimativa | `race/race.js`, `lapTracker.js`, `ranking.js` |
 | 7. Pontuacao | feito (`docs/SCORING.md` escrito) | `race/score.js` |
 | 8. Menu, HUD e telas | feito: menu, HUD com mini-mapa, resultado, recorde no `localStorage`, replay | `ui/`, `game.js`, `race/records.js`, `race/replay.js` |
-| 9. Controles | feito: `C` camera, `Esc`/`P`, `Enter`, `R`, rampa de esterco, gamepad; tecla do debug movida para `I` | `core/input.js`, `render/camera.js` |
+| 9. Controles | feito: `C` camera, `Esc`/`P`, `Enter`, `R`, rampa de direcao, gamepad; tecla do debug movida para `I` | `core/input.js`, `render/camera.js` |
 | 10. Modelo extra | feito: aerofolio, escapamento, coluna, volante, bracos; roll/pitch, volante, bracos e cabeca animados | `kart/kartModel.js`, `kartAnimation.js`, `kartRig.js` |
 | Documentacao | feito: `AI.md` e `SCORING.md` escritos; `TRACK.md`, `PHYSICS.md`, `TUNING.md`, `KART_MODEL.md`, `DECISIONS.md`, README e CLAUDE.md atualizados | `docs/`, `README.md`, `CLAUDE.md` |
 
@@ -130,7 +130,7 @@ Nada abaixo e verificavel so por teste; todos estao em `src/config/tuning.js` (e
 
 | sistema | blocos/valores | o que observar |
 |---|---|---|
-| esterco do teclado | `INPUT.steerRampTime` (0,12 s; so fora do drift) | esterco mole demais/duro demais fora do drift; o drift deve estar igual ao de antes |
+| direcao do teclado | `INPUT.steerRampTime` (0,12 s; so fora do drift) | direcao mole demais/dura demais fora do drift; o drift deve estar igual ao de antes |
 | colisoes | `COLLISION.wallRestitution/wallFriction/kartRestitution/minImpactSpeed`, capsulas em `KART_TYPES` | rail quica demais? kart parece entrar no rail? |
 | respawn | `RESPAWN.offTrackTime/stuckTime/wrongWayTime` | tempos ate o respawn automatico |
 | miniturbo | `MINITURBO.thresholds/duration/boostAccel/speedBonus`, `PARTICLES` | quanto leva cada nivel; o "chute" do boost (nivel 1 pode parecer fraco) |

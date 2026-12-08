@@ -1,12 +1,11 @@
-// Replay dos ultimos segundos: buffer circular de SNAPSHOTS do estado dos karts (mais simples e robusto que
-// re-simular por inputs: nao depende de a fisica e a IA reproduzirem bit a bit depois de pausas/reinicios).
-// Pre-alocado (Float32Array), sem alocar por passo. Grava 1 quadro por passo de simulacao (60 Hz); a
-// reproducao interpola entre quadros e preenche objetos KartState-like que o modelo e as particulas leem
-// como qualquer outro kart (regra 3: so leitura).
+// Replay dos ultimos segundos. Guarda o estado dos karts a cada passo num buffer circular, em vez de
+// guardar os inputs e simular de novo (assim nao tem risco de dar diferente).
+// Na hora de tocar, interpola entre os quadros e monta estados no mesmo formato do KartState, entao
+// o modelo e as particulas funcionam sem mudar nada.
 import { Vector3 } from 'three';
 import { DT, REPLAY } from '../config/tuning.js';
 
-// campos gravados por kart, nesta ordem
+// o que e gravado de cada kart, nessa ordem
 const F = {
   x: 0, z: 1, heading: 2, steer: 3, vx: 4, vz: 5, forward: 6, driftAmount: 7,
   drifting: 8, miniturboLevel: 9, boostTime: 10, boostLevel: 11,
@@ -19,10 +18,10 @@ const FIELDS = 12;
 export function createReplayBuffer({ karts, seconds = REPLAY.seconds }) {
   const capacity = Math.max(2, Math.round(seconds / DT));
   const data = new Float32Array(capacity * karts * FIELDS);
-  let head = 0; // proximo quadro a escrever
-  let length = 0; // quadros validos (<= capacity)
+  let head = 0; // onde grava o proximo quadro
+  let length = 0; // quantos quadros tem
 
-  /** Estados de reproducao (um por kart), preenchidos por sample(). */
+  // estados usados na reproducao (um por kart)
   const states = Array.from({ length: karts }, () => ({
     type: 'sport',
     position: new Vector3(),
@@ -43,12 +42,12 @@ export function createReplayBuffer({ karts, seconds = REPLAY.seconds }) {
   const at = (frame, kart) => ((((head - length + frame) % capacity) + capacity) % capacity * karts + kart) * FIELDS;
 
   return {
-    /** Estados de reproducao; `type` de cada um deve ser copiado do kart real por quem usa. */
+    // estados da reproducao (quem usa precisa copiar o `type` de cada kart)
     states,
     get length() {
       return length;
     },
-    /** Duracao gravada (s). */
+    // duracao gravada (s)
     get duration() {
       return Math.max(0, (length - 1) * DT);
     },
@@ -56,7 +55,7 @@ export function createReplayBuffer({ karts, seconds = REPLAY.seconds }) {
       return capacity;
     },
 
-    /** Grava 1 quadro com o estado atual de todos os karts. */
+    // grava um quadro
     record(kartStates) {
       for (let k = 0; k < karts; k++) {
         const s = kartStates[k];
@@ -79,7 +78,7 @@ export function createReplayBuffer({ karts, seconds = REPLAY.seconds }) {
     },
 
     /**
-     * Preenche `states` com o instante `t` (s desde o quadro mais antigo), interpolando entre quadros.
+     * Preenche `states` com o momento `t` (s a partir do quadro mais antigo).
      * @param {number} t
      * @returns {boolean} false se nao ha nada gravado
      */
@@ -96,12 +95,12 @@ export function createReplayBuffer({ karts, seconds = REPLAY.seconds }) {
         const s = states[k];
         s.position.set(lerp(data[p + F.x], data[q + F.x]), 0, lerp(data[p + F.z], data[q + F.z]));
         s.prevPosition.copy(s.position);
-        s.heading = s.prevHeading = lerp(data[p + F.heading], data[q + F.heading]); // heading nao tem wrap: lerp direto
+        s.heading = s.prevHeading = lerp(data[p + F.heading], data[q + F.heading]); // heading nao da a volta em 2pi, entao da pra interpolar direto
         s.steerAngle = s.prevSteerAngle = lerp(data[p + F.steer], data[q + F.steer]);
         s.velocity.set(lerp(data[p + F.vx], data[q + F.vx]), 0, lerp(data[p + F.vz], data[q + F.vz]));
         s.forwardSpeed = lerp(data[p + F.forward], data[q + F.forward]);
         s.driftAmount = lerp(data[p + F.driftAmount], data[q + F.driftAmount]);
-        const n = a < 0.5 ? p : q; // inteiros/booleanos: o quadro mais proximo
+        const n = a < 0.5 ? p : q; // o que nao da pra interpolar pega do quadro mais perto
         s.drifting = data[n + F.drifting] > 0.5;
         s.miniturboLevel = data[n + F.miniturboLevel];
         s.boostTime = data[n + F.boostTime];
@@ -110,7 +109,7 @@ export function createReplayBuffer({ karts, seconds = REPLAY.seconds }) {
       return true;
     },
 
-    /** Esvazia (reiniciar a corrida). */
+    // limpa (ao reiniciar)
     clear() {
       head = 0;
       length = 0;

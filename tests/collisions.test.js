@@ -143,7 +143,7 @@ describe('kart x kart', () => {
   });
 });
 
-describe('regra de respawn', () => {
+describe('respawn', () => {
   const kart = () => createKartState({ type: 'sport', x: 0, z: 0, heading: 0 });
   function record(s) {
     const rec = createRespawnRecord();

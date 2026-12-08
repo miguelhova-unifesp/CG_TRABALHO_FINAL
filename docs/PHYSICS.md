@@ -25,7 +25,7 @@ aderencia: vL *= exp(-lateralGrip * DT)
          no drift: |v| perdida pela aderencia volta em parte para vF (speedRetention * driftAmount)
 v = f*vF + l*vL ;  pos += v*DT
 
-esterco: normal: alvo = -steer * maxSteer / (1 + (|vF|/steerFalloffSpeed)^2)
+direcao: normal: alvo = -steer * maxSteer / (1 + (|vF|/steerFalloffSpeed)^2)
          drift:  alvo = -driftDir * (steerOuter .. steerNeutral .. steerInner) conforme steer*driftDir
          steerAngle anda ate o alvo a no maximo steerRate*DT
 yaw:     h += vF * tan(steerAngle) / wheelBase * DT   (bicicleta cinematica)
@@ -66,8 +66,8 @@ Durante o drift:
 - **Aderencia** cai para `gripFactor` x o normal, com rampa (`enterTime` na entrada, `exitTime` na
   saida). Deriva ~ `atan(yawRate / grip)`: menos grip = mais de lado. O sport (grip 8) derrapa
   mais que o sedan (grip 10) com os mesmos numeros (e cada tipo tem multiplicadores proprios, abaixo).
-- **Esterco** sem a queda com a velocidade: o direcional para dentro usa `steerInner` (curva
-  fechada), solto `steerNeutral`, contra-esterco `steerOuter` (curva aberta). Pela bicicleta
+- **Direcao** sem a queda com a velocidade: o direcional para dentro usa `steerInner` (curva
+  fechada), solto `steerNeutral`, contra-direcao `steerOuter` (curva aberta). Pela bicicleta
   cinematica o raio do nariz e `wheelBase / tan(angulo)` e nao depende da velocidade.
 - **Velocidade**: sem nada, matar a velocidade lateral com grip baixo freia muito (o drift viraria
   freio). `speedRetention` devolve essa fracao do modulo perdido para a frente; o modulo nunca
@@ -105,7 +105,7 @@ longo e limpo. O grampo (raio ~14,6 m) pede freada para o ford.
 
 ### Numeros com o tuning atual (acelerando, ~1 s depois de entrar)
 
-| | normal, steer = 1 | drift para dentro | drift neutro | drift contra-esterco |
+| | normal, steer = 1 | drift para dentro | drift neutro | drift contra-direcao |
 |---|---|---|---|---|
 | sport (~27 m/s) | deriva 4.5 graus, raio ~44 m | 35 graus, ~16 m | 28 graus, ~21 m | 17 graus, ~37 m |
 | sedan (~24 m/s) | 3.8 graus, ~39 m | 28 graus, ~15 m | 21 graus, ~21 m | 12 graus, ~37 m |
@@ -152,7 +152,7 @@ Respawn nao e fisica: e regra de corrida em `race/respawn.js` (ver `docs/TRACK.m
 
 **Carga:** a cada passo de drift, `charge += |deriva| * |v| * DT`, com deriva = `atan2(vL, vF)` (angulo
 entre o nariz e a velocidade). Unidade: rad * m. Drift mais de lado e mais rapido carrega mais: curva
-fechada (grampo) = turbo mais rapido; contra-esterco = mais lento; o sedan (deriva menor) carrega mais
+fechada (grampo) = turbo mais rapido; contra-direcao = mais lento; o sedan (deriva menor) carrega mais
 devagar que o sport. Niveis: `thresholds = [9, 23, 41]` (azul, laranja, roxo); com o tuning atual o sport
 no drift pleno chega em ~0,8 s / ~1,7 s / ~2,8 s e o sedan em ~1,1 s / ~2,3 s / ~3,8 s.
 

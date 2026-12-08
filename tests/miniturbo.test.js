@@ -61,7 +61,7 @@ describe('carga do miniturbo', () => {
     expect(s.miniturboLevel).toBe(3);
   });
 
-  it('proporcional a deriva: o drift mais aberto (contra-esterco) carrega mais devagar', () => {
+  it('proporcional a deriva: o drift mais aberto (contra-direcao) carrega mais devagar', () => {
     const charge = (steer) => {
       const s = steps(atSpeed(), input(1, 1, true), 20);
       steps(s, input(1, steer, true), 120);

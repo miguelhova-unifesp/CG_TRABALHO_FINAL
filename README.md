@@ -1,370 +1,328 @@
 # Kart racing
 
-Jogo de corrida de kart em 3D feito com [Three.js](https://threejs.org/)
+Jogo de corrida de kart em 3D que roda no navegador, feito com [Three.js](https://threejs.org/).
+É o projeto final da disciplina de Computação Gráfica da UNIFESP.
+
+Grupo: Guilherme Ferro e Miguel Hova.
 
 ## Sobre o jogo
 
-Corrida de kart em 3D, no navegador (Three.js, WebGL2): **1 pista de ~1.230 m**, **4 karts** (o jogador e 3
-adversários com IA, cada um com um tipo de carro diferente) e **3 voltas**. A mecânica central é o **drift**:
-segurar a derrapagem nas curvas carrega um **miniturbo** em 3 níveis que dá um impulso na saída, e os
-pontos da partida vêm da posição final, da volta mais rápida e, principalmente, de drifts bem concluídos.
+São 4 karts numa pista de uns 1.230 m, 3 voltas. Você controla um deles e os outros 3 são da IA,
+cada um com um tipo de carro diferente.
 
-Projeto final de Computação Gráfica (UNIFESP). Grupo: Guilherme Ferro e Miguel Hova.
+A ideia principal do jogo é o drift. Enquanto você segura a derrapagem numa curva, um miniturbo
+vai carregando (são 3 níveis) e, quando você solta, o kart ganha um impulso. A pontuação vem da
+posição final, da volta mais rápida e, principalmente, dos drifts.
 
-Alguns pontos técnicos do projeto:
+Algumas coisas que fizemos no projeto:
 
-- **Física própria**, sem engines prontas (cannon-es, rapier etc.), com simulação em passo fixo
-  de 60 Hz e renderização interpolada entre os estados.
+- A física é nossa, sem usar cannon-es, rapier ou outra engine. A simulação roda em passo fixo de
+  60 Hz e a renderização interpola entre um passo e outro.
+- A pista inteira sai de uma spline (`CatmullRomCurve3` com 25 pontos de controle). Asfalto, zebras,
+  guard rails, túnel, chegada, cenário, waypoints, checkpoints e pontos de respawn são gerados a
+  partir dela. Pra mudar a pista é só mexer nos pontos.
+- O kart é um modelo hierárquico com 21 nós e animação procedural: rodas, esterço, chassi que
+  inclina, volante, braços e a cabeça do piloto. Os 4 karts usam a mesma geometria base e mudam
+  o tipo (perfil e medidas), a cor, o número, o aerofólio e o capacete.
+- A IA dirige "como um jogador": ela gera os mesmos comandos que o teclado (acelerar, frear, virar,
+  drift) e não mexe na física diretamente. Ela segue os waypoints, ajusta a velocidade de acordo
+  com a curva e faz drift nas curvas mais fechadas. São 3 personalidades diferentes.
+- A simulação é determinística (RNG com seed + passo fixo), então a mesma configuração gera sempre
+  a mesma corrida. Tem teste pra isso. O replay guarda snapshots dos 4 karts num buffer circular.
+- As colisões também são nossas: cada kart é uma cápsula no plano XZ e colide com os guard rails e
+  com os outros karts.
 
-- **Pista gerada a partir de uma spline** (`CatmullRomCurve3`, 25 pontos de controle): asfalto, zebras, guard
-  rails, túnel, linha de chegada, cenário, 160 waypoints, 16 checkpoints e pontos de respawn saem dos mesmos
-  pontos. Para mudar a pista, mude os pontos.
+## Como rodar
 
-- **Modelo hierárquico do kart** (21 nós), com animação procedural: rodas, esterço, chassi que rola e arfa,
-  volante e braços que seguem o esterço visual e a cabeça que olha para onde o kart vai.
-  Os 4 karts usam a mesma geometria e variam só tipo (perfil e medidas), cor, número, aerofólio e capacete.
+Precisa do [Node.js](https://nodejs.org/) 20.19 ou mais novo (dá pra ver com `node --version`) e de
+um navegador com WebGL2 (qualquer Chrome, Firefox, Edge ou Safari atual).
 
-- **IA que "dirige como o jogador"**: os adversários geram os mesmos comandos do teclado
-  (acelerar, frear, virar, drift), sem mexer direto na física e sem trapaça. Perseguição pura nos waypoints,
-  velocidade pela curvatura e drift nas curvas fechadas, com 3 personalidades.
+```bash
+git clone <url-do-repositorio>
+cd projeto_final
+npm install
+npm run dev
+```
 
-- **Simulação determinística** (RNG com seed, passo fixo): a mesma configuração dá a mesma corrida, bit a bit
-  (testado). O replay grava *snapshots* do estado dos 4 karts num buffer circular.
-
-- **Colisões próprias** (cápsulas no plano XZ): guard rails e kart contra kart, com consequências no combo e
-  no miniturbo.
+O navegador deve abrir sozinho em <http://localhost:5173>. Se não abrir, é só acessar o endereço.
 
 ## Como jogar
 
-```bash
-npm install
-npm run dev        # abre http://localhost:5173
-```
-
-1. No **menu**, escolha o carro (clique ou `←`/`→`), a cor, o número e o aerofólio (opcionais) e aperte
-   `Enter` ou **Começar corrida**. Os outros 3 tipos viram os adversários. **Controles** mostra as teclas.
-2. A **contagem** (3, 2, 1, VAI!) trava todo mundo na largada: ninguém se move antes do "VAI".
-3. Dirija 3 voltas. **Drift:** segure `Espaço` e vire; o miniturbo carrega com o ângulo de deriva e a velocidade
-   (azul → laranja → roxo na barra do HUD). **Solte o `Espaço`** para disparar o boost do nível atual. Frear,
-   bater ou sair do asfalto cancela o turbo.
-4. Cruzou a linha na 3ª volta: **bandeirada**, o **replay** do final (pule com `Enter`/`Esc`) e a **tela de
-   resultado**: VITÓRIA (1º lugar) ou DERROTA (com a posição), classificação, tempos por volta, pontuação por
-   categoria e o recorde pessoal. **Reiniciar** (`Enter`) repete com o mesmo carro; **Menu** (`Esc`) volta à escolha.
-
-### Regras da corrida
-
-- **Voltas por checkpoint:** os 16 checkpoints são validados por progresso ao longo da spline, **em ordem** e
-  para a frente; atalho, andar de ré e respawn não contam. A volta 1 começa ao cruzar a linha de largada.
-- **Posições em tempo real** por (checkpoints validados = voltas + último checkpoint, progresso no trecho).
-- **Fim:** depois que o jogador termina, os adversários seguem até terminar ou por 30 s; quem não terminar
-  recebe um tempo estimado, para a classificação fechar. **Vitória** = terminar em 1º; **derrota** = qualquer
-  outra posição.
-- **Respawn** (`R`, ou automático: 4 s fora do asfalto, 3 s preso, 2,5 s de ré na pista): volta parado ao
-  último ponto de respawn já alcançado, alinhado com a pista. A mesma regra vale para a IA.
-- **Colisões:** guard rail (perde velocidade, quica e escorrega) e kart contra kart (troca de impulso).
-  Bater zera a carga do miniturbo e o combo.
-- **Fora do asfalto:** menos aceleração e menos aderência (e perde pontos).
-
-### Pontuação
-
-| fonte | regra | valor |
-|---|---|---|
-| posição final | tabela | 1º 1000 · 2º 600 · 3º 350 · 4º 150 |
-| volta mais rápida da corrida | bônus | +200 |
-| drift | ∝ ângulo de deriva × velocidade × tempo, somado ao terminar o drift, vezes o combo | ~36 pts/s no sport |
-| combo de drift | sobe 1 a cada drift concluído **com miniturbo e sem bater**; zera em batida | ×1 a ×5 |
-| batida | rail / kart | −30 / −40 (com intervalo de 0,6 s) |
-| fora do asfalto | por segundo | −15/s |
-
-A pontuação aparece no HUD durante a corrida (com o popup "+174 DRIFT x3") e é detalhada no final. Detalhes e
-motivos em [docs/SCORING.md](docs/SCORING.md).
-
-### Os 4 carros
-
-| carro | personalidade |
-|---|---|
-| **Sport** | baixo e ágil: o que mais acelera e o que mais derrapa de lado; bom para aprender o drift |
-| **Sedan** | aderente e previsível: curva firme, drift contido, mais lento na reta |
-| **Gol** | hatch compacto: entra no drift com pouca velocidade e carrega o turbo rápido; o mais lento na reta |
-| **Ford** | picape baixa: o mais rápido na reta, acelera devagar; drift estável e longo, turbo lento |
-
-Cada tipo tem os 3 parâmetros (`maxSpeed`, `engineAccel`, `lateralGrip`) e um bloco de multiplicadores de drift
-em `config/tuning.js` (ver [docs/PHYSICS.md](docs/PHYSICS.md)).
-
-### Estado atual
-
-Implementado e testado (360 testes automáticos em 20 arquivos):
-
-- física própria: aceleração, freio, ré, aderência, grama, **drift**, **miniturbo** (3 níveis) e **colisões**;
-- **pista final** com reta de largada, curva ampla, "S" encadeados, grampo de 180°, **túnel** e curva final;
-  linha de chegada, cenário procedural, waypoints, checkpoints e respawn gerados da spline;
-- **4 tipos de carro** com drifts diferentes, sobre o mesmo modelo hierárquico;
-- **IA** dos 3 adversários (3 personalidades), **corrida completa** (menu, contagem, voltas, posições,
-  bandeirada, resultado, reiniciar), **pontuação**, **recordes pessoais** (`localStorage`) e **replay**;
-- menu com preview 3D, HUD completo com mini-mapa, tela de resultado, câmera 3ª/1ª pessoa, pausa e gamepad;
-- texturas PNG (asfalto, grama, zebra, guard rail, concreto, linha de chegada, atlas do kart) com UVs
-  gerados, um modo debug de texturas e luz (ver [Modo debug](#modo-debug-texturas-e-luz)) e capacete com
-  faixa e número desenhados em `CanvasTexture` por kart.
-
-Limitações conhecidas (e o que não foi feito) em [docs/CHECKLIST.md](docs/CHECKLIST.md).
-
-### Pré-requisitos
-
-- [Node.js](https://nodejs.org/) **20.19 ou mais recente** (inclui o `npm`)
-- Um navegador com suporte a WebGL2 (Chrome, Firefox, Edge ou Safari atuais)
-
-Para conferir a versão instalada:
-
-```bash
-node --version
-```
+1. No menu, escolha o carro (clicando ou com `←`/`→`). Se quiser, mude a cor, o número e o aerofólio.
+   Depois aperte `Enter` ou "Começar corrida". Os outros 3 carros viram seus adversários. O botão
+   "Controles" mostra as teclas.
+2. Tem uma contagem (3, 2, 1, VAI!) e ninguém sai do lugar antes dela acabar.
+3. São 3 voltas. Pra fazer drift, segure `Espaço` e vire. A barra do HUD vai mudando de cor
+   (azul, laranja, roxo) conforme o miniturbo carrega. Solte o `Espaço` pra usar o boost. Se frear,
+   bater ou sair do asfalto, perde a carga.
+4. Quando você cruza a linha na 3ª volta aparece a bandeirada, depois um replay do final (dá pra
+   pular com `Enter` ou `Esc`) e a tela de resultado, com a classificação, os tempos de volta, a
+   pontuação e o seu recorde. `Enter` corre de novo com o mesmo carro e `Esc` volta pro menu.
 
 ### Controles
 
-| Ação                          | Teclas          |
-|-------------------------------|-----------------|
-| Acelerar                      | `W` ou `↑`      |
-| Frear / dar ré (quase parado) | `S` ou `↓`      |
-| Virar à esquerda              | `A` ou `←`      |
-| Virar à direita               | `D` ou `→`      |
-| Drift (segurar + virar)       | `Espaço`        |
-| Respawn (último ponto alcançado) | `R`          |
-| Câmera 3ª pessoa / 1ª pessoa (no capacete) | `C` |
-| Pausar                        | `Esc` ou `P`    |
-| Confirmar (menu, resultado)   | `Enter`         |
+| Ação                                   | Tecla        |
+|----------------------------------------|--------------|
+| Acelerar                               | `W` ou `↑`   |
+| Frear / ré (quando está quase parado)  | `S` ou `↓`   |
+| Virar à esquerda                       | `A` ou `←`   |
+| Virar à direita                        | `D` ou `→`   |
+| Drift (segurar e virar)                | `Espaço`     |
+| Respawn                                | `R`          |
+| Trocar câmera (3ª / 1ª pessoa)         | `C`          |
+| Pausar                                 | `Esc` ou `P` |
+| Confirmar                              | `Enter`      |
 
-Gamepad (opcional): analógico esquerdo esterça, RT/A acelera, LT/B freia, RB/X faz o drift, Y respawn,
-LB câmera, Start pausa. O teclado esterça com uma rampa curta (0,12 s) fora do drift; com o `Espaço`
-segurado o esterço continua digital, como no ajuste original do drift.
+Também dá pra jogar com controle: analógico esquerdo vira, RT/A acelera, LT/B freia, RB/X faz drift,
+Y é respawn, LB troca a câmera e Start pausa.
 
-### Modo debug (texturas e luz)
+No teclado a direção tem uma pequena rampa (0,12 s) pra não ficar tão brusca. Durante o drift a
+rampa é desligada, porque com ela o drift ficava com uma resposta atrasada.
 
-Desligado por padrão. Liga com `` ` `` (crase: no teclado ABNT2 é a tecla do apóstrofo, à
-esquerda do `1`) ou abrindo `http://localhost:5173/?debug`. Só afeta a renderização; a física
-continua igual. As teclas aparecem no painel do canto superior esquerdo e podem ser trocadas em
-`DEBUG_VIEW.keys` (`src/config/tuning.js`).
+### Regras
 
-| Ação                                                              | Tecla |
-|-------------------------------------------------------------------|-------|
-| Ligar/desligar o modo debug (desligar volta tudo ao normal)       | `` ` `` |
-| Texturas reais / xadrez de UV numerado                            | `T`   |
-| Com / sem texturas, mantendo a iluminação                         | `M`   |
-| Textura + iluminação / só textura (sem luz)                       | `L`   |
-| Ligar/desligar a luz hemisférica                                  | `1`   |
-| Ligar/desligar o sol (e a sombra)                                 | `2`   |
-| Painel de layouts UV (pista, kart, pneu, capacete) com "baixar PNG" | `U` |
-| Câmera de perseguição / câmera de inspeção                        | `I`   |
-| Próximo alvo da inspeção (jogador, sedan, emenda, grampo)         | `V`   |
-| Esconder/mostrar o painel (para screenshots)                      | `H`   |
+- Cada volta tem 16 checkpoints, que precisam ser passados em ordem. Cortar caminho, andar de ré ou
+  usar o respawn não conta. A primeira volta começa quando você cruza a linha de largada.
+- A posição de cada kart é atualizada em tempo real pelos checkpoints e pelo progresso no trecho atual.
+- Depois que você termina, os adversários têm até 30 s pra terminar também. Quem não terminar
+  recebe um tempo estimado. Você ganha se chegar em 1º.
+- O respawn pode ser manual (`R`) ou automático: 4 s fora do asfalto, 3 s preso ou 2,5 s de ré. O
+  kart volta parado no último ponto de respawn que ele passou. A IA segue a mesma regra.
+- Bater no guard rail ou em outro kart faz perder velocidade, zera a carga do miniturbo e o combo.
+- Na grama o kart acelera menos, tem menos aderência e você perde pontos.
 
-Na câmera de inspeção: arrastar com o botão esquerdo orbita, a roda dá zoom e o botão direito
-desloca. O kart continua dirigível e a câmera o acompanha. Detalhes e checklist de capturas para
-o relatório em [docs/TEXTURES.md](docs/TEXTURES.md).
+### Pontuação
 
-## Outros comandos
+| O quê                         | Como funciona                                                  | Pontos                          |
+|-------------------------------|----------------------------------------------------------------|---------------------------------|
+| Posição final                 | tabela fixa                                                    | 1000 / 600 / 350 / 150          |
+| Volta mais rápida da corrida  | bônus                                                          | +200                            |
+| Drift                         | ângulo × velocidade × tempo, multiplicado pelo combo           | uns 36 pts/s no sport           |
+| Combo                         | sobe 1 a cada drift com miniturbo e sem bater, zera ao bater   | ×1 até ×5                       |
+| Batida                        | no rail / em outro kart (batidas seguidas em 0,6 s contam 1)   | −30 / −40                       |
+| Fora do asfalto               | por segundo                                                    | −15/s                           |
 
-| Comando             | O que faz                                                        |
-|---------------------|------------------------------------------------------------------|
-| `npm run dev`       | servidor de desenvolvimento com recarga automática (porta 5173)  |
-| `npm run dev:lan`   | igual ao anterior, mas acessível por outros aparelhos na rede    |
-| `npm run build`     | gera a versão de produção na pasta `dist/`                       |
-| `npm run preview`   | serve a pasta `dist/` localmente (porta 4173) para testar o build |
-| `npm run test`      | roda os testes automatizados (Vitest)                            |
-| `npm run lint`      | verifica o código com ESLint                                     |
-| `npm run textures`  | regenera as texturas PNG em `public/textures/` (determinístico)  |
-| `npm run uv-layouts`| exporta imagens do layout UV (kart, capacete e pista) para `docs/img/` |
+Durante a corrida os pontos aparecem no HUD (com aquele popup tipo "+174 DRIFT x3") e no final
+tem o detalhamento. A explicação completa está em [docs/SCORING.md](docs/SCORING.md).
 
-### Publicando o build
+### Os carros
 
-`npm run build` gera arquivos estáticos com caminhos relativos, então o conteúdo de `dist/` pode
-ser colocado em qualquer servidor estático (GitHub Pages, itch.io etc.). Abrir o `index.html`
-direto pelo sistema de arquivos (`file://`) não funciona por restrições do navegador; use
-`npm run preview` ou outro servidor.
+| Carro     | Como ele é                                                                                  |
+|-----------|---------------------------------------------------------------------------------------------|
+| Sport     | baixo e ágil, acelera mais que todos e derrapa bastante. Bom pra aprender o drift            |
+| Sedan     | mais aderente e previsível, drift mais contido, mais lento na reta                           |
+| Gol       | entra no drift com pouca velocidade e carrega o turbo rápido, mas é o mais lento na reta     |
+| Ford      | picape baixa, a mais rápida na reta, mas acelera devagar. Drift estável e turbo lento        |
 
-## Modelagem do kart e do piloto
+Os números de cada carro (`maxSpeed`, `engineAccel`, `lateralGrip` e os multiplicadores do drift)
+estão em `src/config/tuning.js`. Mais detalhes em [docs/PHYSICS.md](docs/PHYSICS.md).
 
-Todo o kart é construído **em código**, sem arquivos de modelo externos (`.glb`/`.obj`): as
-malhas são geradas a partir de curvas 2D e de primitivas paramétricas do Three.js. O código está
-em [`src/kart/`](src/kart/) e os detalhes em [docs/KART_MODEL.md](docs/KART_MODEL.md).
+## O que está pronto
 
-### Modelagem hierárquica (grafo de cena)
+Tudo abaixo está implementado e tem 360 testes automáticos (20 arquivos):
 
-O kart é uma árvore de 21 nós (`Object3D`). Cada nó guarda só a sua **transformação local**
-(translação, rotação e escala em relação ao pai). A matriz de mundo é a composição das matrizes
-de todos os ancestrais:
+- física: aceleração, freio, ré, aderência, grama, drift, miniturbo e colisões;
+- a pista final, com reta de largada, curva aberta, sequência de "S", grampo de 180°, túnel e curva
+  final, além da chegada, cenário, waypoints, checkpoints e respawn gerados pela spline;
+- os 4 tipos de carro, cada um com um drift diferente, usando o mesmo modelo;
+- IA dos adversários, corrida completa (menu, contagem, voltas, posições, bandeirada, resultado),
+  pontuação, recordes salvos no `localStorage` e replay;
+- menu com preview 3D do carro, HUD com mini-mapa, câmera em 3ª e 1ª pessoa, pausa e suporte a controle;
+- texturas PNG (asfalto, grama, zebra, guard rail, concreto, linha de chegada e o atlas do kart) com
+  UVs gerados, um modo debug de texturas/luz e o capacete com faixa e número desenhados via
+  `CanvasTexture`.
+
+O que ficou de fora e as limitações conhecidas estão em [docs/CHECKLIST.md](docs/CHECKLIST.md).
+
+## Modo debug (texturas e luz)
+
+Fica desligado por padrão. Pra ligar, aperte `` ` `` (no teclado ABNT2 é a tecla do apóstrofo, do
+lado do `1`) ou abra `http://localhost:5173/?debug`. Ele só muda a renderização, a física continua
+a mesma. As teclas aparecem num painel no canto superior esquerdo e podem ser trocadas em
+`DEBUG_VIEW.keys` no `tuning.js`.
+
+| Ação                                                          | Tecla   |
+|---------------------------------------------------------------|---------|
+| Liga/desliga o modo debug                                     | `` ` `` |
+| Alterna entre a textura real e um xadrez de UV numerado       | `T`     |
+| Com/sem textura (mantendo a luz)                              | `M`     |
+| Com/sem iluminação                                            | `L`     |
+| Liga/desliga a luz hemisférica                                | `1`     |
+| Liga/desliga o sol (e a sombra)                               | `2`     |
+| Painel com os layouts UV (dá pra baixar em PNG)               | `U`     |
+| Câmera de inspeção                                            | `I`     |
+| Próximo alvo da inspeção (jogador, sedan, emenda, grampo)     | `V`     |
+| Esconde/mostra o painel (pra tirar print)                     | `H`     |
+
+Na câmera de inspeção, arrastar com o botão esquerdo gira em volta do alvo, a roda do mouse dá zoom
+e o botão direito move a câmera. Dá pra continuar dirigindo enquanto isso. Mais detalhes em
+[docs/TEXTURES.md](docs/TEXTURES.md).
+
+## Comandos
+
+| Comando               | O que faz                                                          |
+|-----------------------|--------------------------------------------------------------------|
+| `npm run dev`         | servidor de desenvolvimento (porta 5173)                           |
+| `npm run dev:lan`     | igual, mas acessível por outros aparelhos da rede                  |
+| `npm run build`       | gera o build em `dist/`                                            |
+| `npm run preview`     | serve o `dist/` na porta 4173 pra testar o build                   |
+| `npm run test`        | roda os testes (Vitest)                                            |
+| `npm run lint`        | roda o ESLint                                                      |
+| `npm run textures`    | gera de novo as texturas em `public/textures/`                     |
+| `npm run uv-layouts`  | exporta as imagens dos layouts UV pra `docs/img/`                  |
+
+O build usa caminhos relativos, então o `dist/` funciona em qualquer servidor estático (GitHub Pages,
+itch.io...). Abrir o `index.html` direto do disco (`file://`) não funciona por causa das restrições
+do navegador, então use o `npm run preview` ou outro servidor.
+
+## Modelagem do kart
+
+O kart é todo feito em código, sem nenhum arquivo de modelo (`.glb`, `.obj`). As peças são geradas
+a partir de curvas 2D e de primitivas do Three.js. O código fica em [`src/kart/`](src/kart/) e a
+documentação mais detalhada em [docs/KART_MODEL.md](docs/KART_MODEL.md).
+
+### Hierarquia
+
+O kart é uma árvore de 21 nós (`Object3D`). Cada nó só guarda a transformação em relação ao pai, e a
+matriz de mundo de um nó é o produto das matrizes dele e de todos os ancestrais:
 
 ```
 M_mundo(roda) = M_root · M_steerFL · M_wheelFL
 cada M_local  = T · R · S
 ```
 
-Por isso, mover o `root` leva o kart inteiro junto, e girar um nó afeta só a sua subárvore:
+Então mover o `root` move o kart inteiro, e girar um nó só afeta os filhos dele:
 
 ```
 root            posição e direção do kart (vêm da física)
-├─ chassis      rola e arfa (animação procedural)
+├─ chassis      inclina nas curvas e nas freadas
 │  ├─ body      carcaça
-│  ├─ windows   cabine de vidro
+│  ├─ windows   vidros
 │  ├─ number    placa com o número
-│  ├─ wing      aerofólio traseiro (opcional por kart)
-│  ├─ exhaust   escapamento (a chama do boost nasce aqui)
-│  ├─ steeringColumn / steeringWheel   coluna e volante (gira com o esterço visual)
-│  ├─ armL, armR   braços do ombro até a mão no volante
-│  └─ driver    piloto, posicionado no banco
+│  ├─ wing      aerofólio (opcional)
+│  ├─ exhaust   escapamento (de onde sai a chama do boost)
+│  ├─ steeringColumn / steeringWheel   coluna e volante
+│  ├─ armL, armR   braços
+│  └─ driver    piloto
 │     ├─ torso
-│     └─ head   olha para onde o kart realmente vai
+│     └─ head   olha pra onde o kart está indo
 │        └─ helmet
-├─ steerFL → wheelFL    pivô de esterço → giro da roda
+├─ steerFL → wheelFL    pivô do esterço → giro da roda
 ├─ steerFR → wheelFR
 ├─ wheelRL
 └─ wheelRR
 ```
 
-Escolhas feitas na hierarquia:
+Algumas decisões que tomamos aqui:
 
-- **Pivôs separados para cada eixo de rotação.** As rodas dianteiras têm dois nós: `steerF*`
-  gira em Y (esterço) e, dentro dele, `wheelF*` gira em X (rolagem). Como a matriz do filho é
-  aplicada depois da do pai, a roda gira em torno do próprio eixo *já esterçado*, e as duas
-  rotações não se misturam (o que aconteceria com uma rotação de Euler num nó só).
-- **Rodas fora do `chassis`.** Elas são filhas do `root`, irmãs do `chassis`. Quando a carroceria
-  inclinar nas curvas, a carcaça rola e as rodas continuam apoiadas no chão.
-- **Origem no chão, no meio do entre-eixos.** O ponto de referência do modelo é o mesmo ponto que
-  a física simula, então basta copiar posição e direção do estado físico para o `root`.
-- **Sistema de coordenadas:** destro, Y para cima, frente do kart = +Z local (a convenção do
-  `lookAt` do Three.js), o que deixa +X local apontando para a esquerda.
+- As rodas da frente têm dois nós: `steerF*` gira em Y (esterço) e o `wheelF*`, dentro dele, gira em
+  X (rolagem). Como o filho é aplicado depois do pai, a roda gira em volta do próprio eixo já
+  esterçado. Com uma rotação de Euler num nó só as duas rotações acabariam se misturando.
+- As rodas não ficam dentro do `chassis`, e sim direto no `root`. Assim, quando o chassi inclina na
+  curva, as rodas continuam no chão.
+- A origem do modelo fica no chão, no meio do entre-eixos, que é o mesmo ponto que a física simula.
+  Assim é só copiar a posição e a direção do estado físico pro `root`.
+- Usamos Y pra cima e a frente do kart em +Z local (que é a convenção do `lookAt` do Three.js). Por
+  causa disso o +X local aponta pra esquerda.
 
-### Carcaça e cabine: extrusão de perfis 2D
+### Carcaça e cabine
 
-A carroceria é desenhada como um **perfil lateral** (`Shape`) no plano, com segmentos de reta e
-curvas de **Bézier quadráticas e cúbicas** (bico, traseira arredondada, vidro traseiro
-"fastback"). Esse perfil é **extrudado** (`ExtrudeGeometry`) na largura do kart:
+A carroceria é desenhada como um perfil lateral (`Shape`) com retas e curvas de Bézier (quadráticas e
+cúbicas) pro bico, a traseira e o vidro de trás. Depois esse perfil é extrudado (`ExtrudeGeometry`)
+na largura do kart:
 
-- `curveSegments: 16` controla a **tesselação**, ou seja, em quantos segmentos de reta cada curva
-  é aproximada antes de virar triângulos;
-- o **bevel** (chanfro de 5 cm em 3 segmentos) arredonda as arestas, para a silhueta não ficar
-  com cara de bloco;
-- depois da extrusão, a geometria é girada e transladada **direto nos vértices** (`rotateY`,
-  `translate`), para que o eixo X da `Shape` vire o eixo Z do kart e a peça fique centrada.
-  Isso "assa" a orientação na malha, e o nó fica com transformação identidade.
+- `curveSegments: 16` define em quantos segmentos cada curva é quebrada antes de virar triângulo;
+- um bevel de 5 cm (3 segmentos) arredonda as arestas, senão o carro fica com cara de caixa;
+- depois da extrusão a geometria é girada e transladada nos próprios vértices (`rotateY`,
+  `translate`), pro eixo X da `Shape` virar o Z do kart. Assim o nó fica sem transformação nenhuma.
 
-A cabine usa a mesma técnica, com um perfil próprio e um pouco mais estreita que a carcaça.
+A cabine é feita do mesmo jeito, com outro perfil e um pouco mais estreita.
 
-Os **quatro tipos de kart** (*sport*, *sedan*, *gol* e *ford*) mudam só os dados desses perfis e algumas medidas
-([`kartShapes.js`](src/kart/kartShapes.js)). A hierarquia, os nomes dos nós e os pivôs são
-idênticos, então a animação, a câmera e a física tratam qualquer kart da mesma forma.
+Os quatro tipos (sport, sedan, gol e ford) só mudam os dados desses perfis e algumas medidas
+([`kartShapes.js`](src/kart/kartShapes.js)). A hierarquia e os nomes dos nós são os mesmos, então
+animação, câmera e física funcionam igual pra qualquer um.
 
-### Rodas e piloto: primitivas paramétricas
+### Rodas e piloto
 
-- **Pneu:** `CylinderGeometry` com 24 segmentos radiais. O cilindro nasce com o eixo em Y e é
-  girado `π/2` em Z nos vértices, ficando com o eixo em X. Assim o próprio `Mesh` é o nó de giro.
-  O pneu usa **dois materiais** (multi-material por grupos): banda de rodagem e tampas laterais.
-- **Torso:** cilindro com raios diferentes em cima e embaixo, que vira um tronco de cone.
-- **Cabeça:** esfera (`SphereGeometry`).
-- **Capacete:** esfera **parcial**. O ângulo polar vai só até `0,78π`, o que deixa o capacete
-  aberto embaixo. A viseira é separada **reclassificando os triângulos**: para cada triângulo do
-  buffer de índices, calcula-se o centroide, e os que ficam na faixa frontal (z alto, y perto do
-  centro) vão para um segundo grupo de desenho, com o material escuro e reflexivo da viseira.
-  Fica uma malha só, com dois materiais, sem modelar uma peça separada.
+- Pneu: `CylinderGeometry` com 24 segmentos. O cilindro é criado em pé (eixo Y) e girado `π/2` em
+  Z nos vértices pra ficar com o eixo em X, assim o próprio `Mesh` já é o nó que gira. Ele tem dois
+  materiais: um pra banda de rodagem e outro pras laterais.
+- Torso: um cilindro com raio diferente em cima e embaixo (vira um tronco de cone).
+- Cabeça: uma esfera.
+- Capacete: uma esfera cortada, com o ângulo polar indo só até `0,78π`, o que deixa ele aberto
+  embaixo. Pra fazer a viseira, a gente calcula o centro de cada triângulo e os que caem na parte da
+  frente vão pra um segundo grupo, com um material escuro. Fica uma malha só com dois materiais.
 
-A quantidade de segmentos de cada primitiva foi escolhida pelo tamanho da peça na tela: o pneu
-precisa de mais segmentos para a silhueta parecer redonda, e o torso fica com 12.
+O número de segmentos de cada peça foi escolhido pelo tamanho que ela aparece na tela. O pneu
+precisa de mais pra parecer redondo, o torso ficou com 12.
 
-### Materiais e texturas procedurais
+### Materiais e texturas
 
-- **Iluminação física (PBR):** todas as peças usam `MeshStandardMaterial`, controlado por
-  `roughness` e `metalness`. A pintura é semi-metálica (0,4) e pouco rugosa, o que gera brilho
-  especular. Pneu e macacão são quase totalmente difusos.
-- **Vidro:** material transparente (`opacity: 0.55`) com `depthWrite: false`, para não esconder o
-  piloto no depth buffer. Por isso o vidro também não projeta sombra.
-- **Viseira:** `DoubleSide`, porque a esfera aberta deixa a face interna visível.
-- **Atlas de textura:** carcaça, pneu (banda e tampa com raios), macacão e pele leem
-  um único PNG (`public/textures/kart_atlas.png`), cada peça no seu retângulo. As áreas pintáveis
-  do atlas são claras e a cor do material de cada kart multiplica a textura, então os 4 karts
-  usam a mesma imagem. Os raios na tampa continuam lá porque um pneu liso girando parece parado.
-  O pneu também tem `normalMap` e `roughnessMap` no mesmo layout do atlas (garras e raios em
-  relevo, aro mais brilhante). Detalhes dos UVs em [docs/KART_MODEL.md](docs/KART_MODEL.md).
-- **Placa de número** e **capacete** desenhados em `<canvas>` (`CanvasTexture`), um de cada por
-  kart: o capacete leva a cor do kart, uma faixa de corrida e o número nos lados e na nuca.
-- Texturas de cor em sRGB, para as cores não saírem desbotadas; anisotropia máxima da GPU e
-  mipmaps em todas.
-- **Z-fighting:** a placa fica 5 mm atrás da traseira da carcaça (calculada pelo *bounding box*).
-  Dois planos na mesma profundidade fariam os pixels "brigarem" no depth buffer.
+- Todas as peças usam `MeshStandardMaterial` (PBR), ajustando `roughness` e `metalness`. A pintura
+  é meio metálica (0,4) e pouco rugosa, então tem brilho. Pneu e macacão são quase foscos.
+- O vidro é transparente (`opacity: 0.55`) com `depthWrite: false`, senão ele esconde o piloto no
+  depth buffer. Por isso ele também não faz sombra.
+- A viseira é `DoubleSide`, porque dá pra ver a parte de dentro da esfera.
+- Carcaça, pneu, macacão e pele usam um único PNG (`public/textures/kart_atlas.png`), cada um na sua
+  região. As áreas que recebem cor são claras e a cor do material multiplica a textura, então os 4
+  karts usam a mesma imagem. A tampa do pneu tem raios desenhados porque um pneu liso girando parece
+  parado. O pneu também tem `normalMap` e `roughnessMap`. Os UVs estão explicados em
+  [docs/KART_MODEL.md](docs/KART_MODEL.md).
+- A placa de número e o capacete são desenhados num `<canvas>` (`CanvasTexture`), um pra cada kart.
+  O capacete tem a cor do kart, uma faixa e o número.
+- As texturas de cor estão em sRGB (senão ficam desbotadas), com anisotropia no máximo da GPU e mipmaps.
+- A placa fica 5 mm atrás da traseira da carcaça pra não dar z-fighting.
 
-### Um modelo, quatro karts
+### Um modelo pra quatro karts
 
-As geometrias ficam em **cache por tipo** e são compartilhadas por todos os karts daquele tipo,
-assim como os materiais neutros (vidro, pneu, pele, viseira). Cada kart cria só o que é dele: o
-material de pintura (cor da carcaça), o material e a textura do capacete e a textura do número. Isso economiza memória
-de GPU, porque os buffers de vértices sobem uma vez só. O `dispose()` de cada kart libera apenas
-os recursos próprios dele.
+As geometrias ficam em cache por tipo e são compartilhadas, assim como os materiais que não mudam
+(vidro, pneu, pele, viseira). Cada kart só cria o que é dele: o material da pintura, o material e a
+textura do capacete e a textura do número. Assim os vértices sobem pra GPU uma vez só. O `dispose()`
+de cada kart libera só o que é dele.
 
-### Iluminação e sombras
+### Luz e sombra
 
-- **Luz hemisférica:** azul vindo do céu e verde vindo do chão, como luz ambiente.
-- **Luz direcional (sol):** projeta sombra por **shadow mapping**, com mapa de 2048×2048 e uma
-  câmera ortográfica de 50 × 50 m que acompanha o jogador. Isso concentra a resolução da sombra
-  onde a câmera está olhando.
-- **Bias negativo** na sombra, para evitar o *shadow acne* (listras de autossombreamento).
-- **Tone mapping** ACES Filmic no renderer.
+- Uma luz hemisférica (azul vindo de cima, verde vindo do chão) como luz ambiente.
+- Uma luz direcional fazendo o papel do sol, com shadow map de 2048×2048 e uma câmera ortográfica de
+  50 × 50 m que segue o jogador, assim a resolução da sombra fica onde importa.
+- Bias negativo na sombra pra evitar shadow acne.
+- Tone mapping ACES Filmic.
 
-### Animação procedural
+### Animação
 
-A animação ([`kartAnimation.js`](src/kart/kartAnimation.js)) **só lê** o estado da física, nunca
-escreve nele:
+A animação ([`kartAnimation.js`](src/kart/kartAnimation.js)) só lê o estado da física, nunca escreve
+nele.
 
-- **Interpolação:** a física roda a 60 Hz fixos e o monitor pode ter outra taxa. A cada frame, a
-  posição e a direção do `root` são interpoladas linearmente (`lerp`) entre o passo físico
-  anterior e o atual, usando a fração `alpha` do acumulador. O movimento fica suave em qualquer
-  taxa de quadros.
-- **Esterço:** o ângulo das rodas vindo da física vai para `rotation.y` dos pivôs `steerF*`.
-- **Chassi, volante, braços e cabeça:** o chassi rola para fora da curva (aceleração lateral = velocidade ×
-  taxa de guinada) e mergulha na frenagem; o volante gira com o esterço visual das rodas (no drift, o
-  contra-esterço), os braços vão do ombro à mão no aro e a cabeça gira para a direção real do movimento
-  (ver [docs/KART_MODEL.md](docs/KART_MODEL.md)).
-- **Giro das rodas:** usa a condição de **rolar sem deslizar**, `ω = v / r`. A cada frame, o
-  ângulo acumulado aumenta `(v / r) · Δt` e é aplicado em `rotation.x` das quatro rodas. Esse
-  acumulador é visual e fica no próprio modelo, fora do estado da física.
+- A física roda a 60 Hz e o monitor pode ter outra taxa, então a cada frame a posição e a direção
+  do `root` são interpoladas entre o passo anterior e o atual usando o `alpha` do acumulador.
+- O ângulo das rodas que vem da física vai direto no `rotation.y` dos `steerF*`.
+- O chassi inclina pra fora na curva (aceleração lateral = velocidade × taxa de guinada) e abaixa a
+  frente quando freia. O volante acompanha o esterço das rodas (inclusive o contra-esterço do drift),
+  os braços vão do ombro até o volante e a cabeça vira pra direção em que o kart está indo de fato.
+- O giro das rodas usa rolamento sem deslizamento, `ω = v / r`: a cada frame o ângulo aumenta
+  `(v / r) · Δt`. Esse ângulo fica guardado no modelo, não no estado da física.
 
-## Estrutura do projeto
+## Estrutura
 
 ```
 src/
-  main.js       # bootstrap (carrega o CSS e cria o jogo)
-  game.js       # orquestrador: renderer, cena, menu, corrida, replay e resultados
-  core/         # loop com passo fixo, entrada (teclado/gamepad), RNG com seed
-  config/       # tuning.js: TODOS os números de física, IA, pontuação, câmeras e animação
-  track/        # pista gerada da spline: malhas, túnel, chegada, cenário, waypoints, checkpoints
-  physics/      # física do kart: modelo, drift, miniturbo, colisões
-  kart/         # modelo hierárquico, formas por tipo, UV, animação procedural, volante/braços
-  ai/           # adversários: perseguição pura, velocidade por curvatura, drift
-  race/         # simulação sem DOM, voltas, ranking, estados, pontuação, respawn, replay, recordes
-  render/       # câmeras (3ª/1ª pessoa/TV), luzes, materiais, partículas, modo debug
-  ui/           # menu, HUD, resultado, mini-mapa, CSS
-tests/          # testes automatizados (Vitest)
-docs/           # documentação detalhada de cada sistema (+ CHECKLIST.md da entrega)
+  main.js       # ponto de entrada
+  game.js       # junta tudo: renderer, cena, menu, corrida, replay, resultado
+  core/         # loop, entrada (teclado/controle), RNG
+  config/       # tuning.js, com todos os números do jogo
+  track/        # pista gerada pela spline
+  physics/      # física do kart, drift, miniturbo, colisões
+  kart/         # modelo do kart e animação
+  ai/           # IA dos adversários
+  race/         # voltas, ranking, estados da corrida, pontuação, respawn, replay, recordes
+  render/       # câmeras, luzes, materiais, partículas, modo debug
+  ui/           # menu, HUD, resultado, mini-mapa
+tests/          # testes (Vitest)
+docs/           # documentação de cada parte
 ```
 
-A documentação de cada sistema fica em [`docs/`](docs/): física ([PHYSICS.md](docs/PHYSICS.md)),
+Na pasta [`docs/`](docs/) tem a documentação de cada parte: física ([PHYSICS.md](docs/PHYSICS.md)),
 pista e corrida ([TRACK.md](docs/TRACK.md)), IA ([AI.md](docs/AI.md)), modelo do kart
-([KART_MODEL.md](docs/KART_MODEL.md)), pontuação ([SCORING.md](docs/SCORING.md)), ajuste de
-valores ([TUNING.md](docs/TUNING.md)), texturas ([TEXTURES.md](docs/TEXTURES.md)), o registro de decisões
-de design ([DECISIONS.md](docs/DECISIONS.md)) e a checklist final ([CHECKLIST.md](docs/CHECKLIST.md)).
-
-
-## Como rodar
-
-```
-# 1. Baixe o código
-git clone <url-do-repositorio>
-cd projeto_final
-
-# 2. Instale as dependências
-npm install
-
-# 3. Inicie o servidor de desenvolvimento
-npm run dev
-
-```
-
-O navegador abre automaticamente em <http://localhost:5173>. Se não abrir, acesse esse endereço
-manualmente.
+([KART_MODEL.md](docs/KART_MODEL.md)), pontuação ([SCORING.md](docs/SCORING.md)), ajuste de valores
+([TUNING.md](docs/TUNING.md)), texturas ([TEXTURES.md](docs/TEXTURES.md)), as decisões que tomamos
+([DECISIONS.md](docs/DECISIONS.md)) e o checklist da entrega ([CHECKLIST.md](docs/CHECKLIST.md)).

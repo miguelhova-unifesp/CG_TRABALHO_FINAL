@@ -14,11 +14,10 @@ const query = createTrackQuery(samples);
 const layout = createTrackLayout(samples, FINAL_TRACK);
 const L = layout.length;
 const LAPS = 3;
-const TIME_LIMIT = 210; // s - 3 voltas de ~1.230 m: as IAs levem ~150-170 s
+const TIME_LIMIT = 210; // s - as IAs levam uns 150-170 s pra fazer 3 voltas
 
 /**
- * Corre ate todas terminarem `laps` voltas (ou estourar o tempo). O progresso e o arco acumulado
- * (sem caixa de colisao: a mesma ideia dos checkpoints por arco). Cada kart comeca atras da linha.
+ * Roda ate todas terminarem `laps` voltas (ou acabar o tempo). Cada kart comeca atras da linha.
  */
 function race(entries, { laps = LAPS, limit = TIME_LIMIT, setup } = {}) {
   const sim = createRaceSim({ query, layout, entries });
@@ -51,7 +50,7 @@ const types3 = ['sedan', 'gol', 'ford'];
 const aiEntries = (types, slots = [0, 2, 3], profiles = AI_PROFILES) =>
   types.map((type, i) => ({ type, slot: slots[i], ai: profiles[i % profiles.length] }));
 
-describe('a IA e o jogador: mesma interface (regra 4)', () => {
+describe('a IA usa o mesmo input do jogador', () => {
   it('so escreve o KartInput ({ throttle, brake, steer, drift }) em faixas validas e nao toca no estado', () => {
     const state = createKartState({ type: 'sport', x: 0, z: 0, heading: 0 });
     const driver = createAiDriver({ type: 'sport', profile: AI_PROFILES[0], layout, seed: 1 });
@@ -94,7 +93,7 @@ describe('as 3 IAs completam 3 voltas sozinhas na pista final', () => {
   it('todas terminam em tempo razoavel, sem respawn (nenhuma ficou presa)', () => {
     for (const [j, o] of out.entries()) {
       expect(o.finish, `kart ${j} terminou`).toBeGreaterThan(0);
-      expect(o.finish).toBeGreaterThan(110); // nao e "teleporte": 3 x 1.232 m no maximo a ~33 m/s
+      expect(o.finish).toBeGreaterThan(110); // nao tem como ser mais rapido que isso
       expect(o.finish).toBeLessThan(TIME_LIMIT);
       expect(o.respawns).toBe(0);
       expect(o.reverse * DT).toBeLessThan(8); // a re e para casos raros, nao o jeito de andar
@@ -126,7 +125,7 @@ describe.each(Object.keys(KART_TYPES))('IA sozinha com o %s', (type) => {
   });
 });
 
-describe('determinismo (regra 6)', () => {
+describe('determinismo', () => {
   it('mesma configuracao = mesmos tempos e mesmo estado final de todos os karts', () => {
     const a = race(aiEntries(types3));
     const b = race(aiEntries(types3));
@@ -135,7 +134,7 @@ describe('determinismo (regra 6)', () => {
     a.sim.karts.forEach((k, i) => expect(k.state).toEqual(b.sim.karts[i].state));
   });
 
-  it('a seed (vaga) muda o erro de esterco: outro slot = outra corrida, mas ainda completa', () => {
+  it('a seed (vaga) muda o erro de direcao: outro slot = outra corrida, mas ainda completa', () => {
     const a = race([{ type: 'sport', slot: 1, ai: AI_PROFILES[1] }]);
     const b = race([{ type: 'sport', slot: 3, ai: AI_PROFILES[1] }]);
     expect(a.out[0].finish).not.toBe(b.out[0].finish);
@@ -165,7 +164,7 @@ describe('personalidades', () => {
 });
 
 describe('velocidade-alvo pela curvatura e drift', () => {
-  /** Uma volta da IA sozinha, anotando velocidade/freio/drift por trecho de arco. */
+  // uma volta da IA sozinha, guardando velocidade, freio e drift em cada trecho
   function lapProfile(type, profile) {
     const sim = createRaceSim({ query, layout, entries: [{ type, slot: 1, ai: profile }] });
     const k = sim.karts[0];
@@ -176,7 +175,7 @@ describe('velocidade-alvo pela curvatura e drift', () => {
       sim.step();
       travelled += arcDelta(L, prev, k.respawn.s);
       prev = k.respawn.s;
-      if (travelled < L) continue; // volta de aquecimento: pula a 1a (largada)
+      if (travelled < L) continue; // ignora a primeira volta (largada)
       if (travelled > 2 * L) break;
       const s = k.respawn.s;
       if (s > 600 && s < 710 && k.input.brake > 0) info.brakeBefore++;

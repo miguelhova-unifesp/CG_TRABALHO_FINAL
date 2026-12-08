@@ -9,7 +9,7 @@ const hand = (rig, side, spin) => handPosition(rig, side, spin, { x: 0, y: 0, z:
 const shoulder = (rig, side) => shoulderPosition(rig, side, { x: 0, y: 0, z: 0 });
 const dist = (a, b) => Math.hypot(a.x - b.x, a.y - b.y, a.z - b.z);
 
-/** Altura maxima da carcaca perto de z (m): o "topo" que o volante precisa superar para aparecer. */
+// altura da carcaca perto de z (o volante tem que ficar acima disso pra aparecer)
 function bodyTopAt(type, z, window = 0.12) {
   const pos = getKartGeometries(type).body.attributes.position;
   let top = 0;
@@ -39,7 +39,7 @@ describe('volante e maos: geometria', () => {
     expect(l.x).toBeGreaterThan(0); // mao esquerda no +X
   });
 
-  it('virar a esquerda (esterco +) gira o volante no sentido anti-horario do piloto: mao esquerda desce, direita sobe', () => {
+  it('virar a esquerda (direcao +) gira o volante no sentido anti-horario do piloto: mao esquerda desce, direita sobe', () => {
     const rig = createRig('sedan');
     const spin = steeringWheelSpin(0.4, KART_ANIM.steeringRatio);
     expect(spin).toBeLessThan(0);
@@ -50,7 +50,7 @@ describe('volante e maos: geometria', () => {
     expect(hand(rig, 1, right).y).toBeGreaterThan(hand(rig, 1, 0).y);
   });
 
-  it('giro de volante = esterco visual x relacao; esterco maximo da ~80 graus de volante (nao da voltas)', () => {
+  it('giro de volante = direcao visual x relacao; direcao maxima da ~80 graus de volante (nao da voltas)', () => {
     expect(steeringWheelSpin(0, 3)).toBeCloseTo(0, 12);
     expect(steeringWheelSpin(0.2, KART_ANIM.steeringRatio)).toBeCloseTo(-0.2 * KART_ANIM.steeringRatio, 12);
     const maxSpin = Math.abs(steeringWheelSpin(0.45, KART_ANIM.steeringRatio));

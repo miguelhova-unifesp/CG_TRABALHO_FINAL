@@ -1,10 +1,9 @@
-// Posicoes em tempo real. Ordem: quem ja terminou (pelo tempo de chegada), depois por
-// (checkpoints validados = voltas completas e ultimo checkpoint, progresso no trecho), e o empate
-// (progresso identico) fica com quem validou o ultimo checkpoint antes; ultimo recurso: indice do kart.
-// Sem alocar: preenche `order` e `positions` que quem chama reutiliza.
+// Posicoes durante a corrida. Primeiro quem ja terminou (pelo tempo), depois quem passou mais
+// checkpoints, depois quem andou mais no trecho atual. Se empatar, ganha quem passou no checkpoint
+// antes, e no ultimo caso o indice do kart.
 
 /**
- * -1 se a vem antes de b, 1 se b vem antes, 0 nunca (o indice desempata).
+ * Negativo se a esta na frente de b, positivo se b esta na frente.
  * @param {import('./lapTracker.js').LapTracker} a
  * @param {import('./lapTracker.js').LapTracker} b
  */
@@ -25,7 +24,7 @@ export function compareProgress(a, b, ia = 0, ib = 1) {
 export function rankKarts(trackers, order, positions) {
   const n = trackers.length;
   for (let i = 0; i < n; i++) order[i] = i;
-  // insercao: n = 4, estavel e sem alocar
+  // insertion sort mesmo, sao so 4 karts
   for (let i = 1; i < n; i++) {
     const v = order[i];
     let j = i - 1;

@@ -1,8 +1,8 @@
-// Luz basica: ceu/chao hemisferico + sol direcional com sombra que acompanha o jogador.
+// Luzes: uma hemisferica (ceu/chao) e o sol, com a sombra seguindo o jogador.
 import { DirectionalLight, HemisphereLight } from 'three';
 
-const SUN_OFFSET = [30, 50, -20]; // m - posicao do sol relativa ao alvo
-const SHADOW_HALF_SIZE = 25; // m - meia largura da caixa de sombra em torno do jogador
+const SUN_OFFSET = [30, 50, -20]; // m - posicao do sol em relacao ao jogador
+const SHADOW_HALF_SIZE = 25; // m - metade do tamanho da area com sombra
 
 /** @param {import('three').Scene} scene */
 export function createLights(scene) {
@@ -19,7 +19,7 @@ export function createLights(scene) {
   scene.add(hemi, sun, sun.target);
 
   return {
-    // Referencias para o modo debug ligar/desligar cada luz (light.visible); parametros intactos
+    // o modo debug usa essas referencias pra ligar/desligar as luzes
     hemi,
     sun,
     /** @param {import('three').Vector3} target */

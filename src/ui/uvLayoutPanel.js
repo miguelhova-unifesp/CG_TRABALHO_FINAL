@@ -1,5 +1,5 @@
-// Painel do modo debug com os layouts UV (canvas) e um botao "baixar PNG" para cada um.
-// Os canvases sao desenhados na primeira abertura (build) e reaproveitados depois.
+// Painel do modo debug que mostra os layouts UV, com botao pra baixar cada um em PNG.
+// So desenha na primeira vez que abre.
 
 const STYLE = [
   'position:fixed', 'right:12px', 'top:12px', 'width:300px', 'max-height:calc(100vh - 24px)',
@@ -8,7 +8,7 @@ const STYLE = [
 ].join(';');
 const BUTTON = 'margin:4px 0 12px;padding:4px 10px;font:inherit;cursor:pointer';
 
-/** Baixa o canvas como PNG (blob + link temporario). */
+// baixa o canvas como PNG
 function download(canvas, name) {
   canvas.toBlob((blob) => {
     const url = URL.createObjectURL(blob);

@@ -1,4 +1,4 @@
-// HUD do modo debug: lista as teclas (DEBUG_VIEW.keys) e o estado atual de cada modo (so le o estado).
+// Painel do modo debug com as teclas e o que esta ligado ou desligado.
 import { DEBUG_VIEW } from '../config/tuning.js';
 
 const STYLE = [
@@ -7,7 +7,7 @@ const STYLE = [
   'pointer-events:none', 'white-space:pre', 'z-index:10',
 ].join(';');
 
-/** event.code -> rotulo curto ('KeyT' -> 'T', 'Digit1' -> '1', 'Backquote' -> '`'). */
+// nome curto da tecla ('KeyT' -> 'T', 'Digit1' -> '1', 'Backquote' -> '`')
 export function keyLabel(code) {
   if (code.startsWith('Key')) return code.slice(3);
   if (code.startsWith('Digit')) return code.slice(5);
@@ -31,7 +31,7 @@ export function createDemoHud(parent = document.body) {
   return {
     update(state, targetName) {
       if (!state.enabled) {
-        el.style.display = 'none'; // o modo debug e escondido por padrao: so liga com a tecla ou ?debug
+        el.style.display = 'none'; // comeca escondido
         return;
       }
       el.style.display = state.hud ? 'block' : 'none';

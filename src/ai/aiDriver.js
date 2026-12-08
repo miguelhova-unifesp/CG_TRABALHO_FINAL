@@ -1,26 +1,24 @@
-// IA dos adversarios. REGRA 4: a IA so produz o mesmo KartInput { throttle, brake, steer, drift } do
-// teclado; nunca mexe em posicao, velocidade ou aderencia. Ela le o KartState (posicao, velocidade,
-// drift) e uma consulta de progresso na pista, e responde com comandos, exatamente como o jogador.
-// Sem Math.random (regra 6): o erro de esterco vem do RNG com seed. Sem alocar por passo. Ver docs/AI.md.
+// IA dos adversarios. Ela so gera o mesmo KartInput que o teclado (acelerar, frear, virar, drift),
+// nunca mexe direto na posicao ou velocidade do kart. Le o estado do kart e onde ele esta na pista e
+// decide os comandos, como um jogador faria. O erro de direcao usa o RNG com seed. Mais em docs/AI.md.
 //
-//   1. perseguicao pura: mira num ponto da linha de waypoints a `lookBase + lookGain * v` a frente
-//      (deslocado lateralmente pelo desvio do perfil + desvio de outros karts) e converte a curvatura
-//      do arco ate ele no comando de esterco que a fisica realmente converte em curva;
-//   2. velocidade-alvo pela curvatura: para cada waypoint a frente calcula a maior velocidade com que a
-//      direcao NORMAL do tipo (que perde curso com a velocidade) ainda faz a curva e freia a tempo;
-//   3. drift: nas curvas em que a direcao normal obrigaria a ir bem devagar mas o drift do tipo consegue
-//      fazer (curvatura entre a do esterco neutro e a do interno: grampo, S), entra no drift antes da curva, segura o esterco do drift pela curvatura
-//      pedida e solta no fim da curva para disparar o miniturbo;
-//   4. desvio e recuperacao: desloca a linha para o lado quando ha kart a frente; preso -> re.
+// Em resumo:
+//   1. perseguicao pura: mira num ponto dos waypoints um pouco a frente (mais longe quanto mais rapido)
+//      e calcula quanto precisa virar pra chegar nele;
+//   2. velocidade: olha as curvas a frente e calcula a velocidade maxima pra conseguir fazer cada uma
+//      (e frear a tempo);
+//   3. drift: nas curvas que sem drift exigiriam ir bem devagar mas que o drift consegue fazer (grampo,
+//      os S), entra no drift antes, controla a direcao durante e solta no fim pra pegar o miniturbo;
+//   4. desvia de outros karts e, se ficar preso, da re.
 import { AI, DRIFT, DT, KART_TYPES, STEERING } from '../config/tuning.js';
 import { createRng } from '../core/rng.js';
 
-const BIG = 99; // m/s - "sem limite"
-const MIN_CORNER_SPEED = 3; // m/s - piso da velocidade de curva (o kart nunca "para" na curva)
+const BIG = 99; // m/s - usado como "sem limite"
+const MIN_CORNER_SPEED = 3; // m/s - velocidade minima em curva (pra nao parar)
 
 const clamp = (v, lo, hi) => (v < lo ? lo : v > hi ? hi : v);
 
-/** Angulo em (-pi, pi]. */
+// normaliza o angulo pra (-pi, pi]
 function wrapAngle(a) {
   while (a > Math.PI) a -= 2 * Math.PI;
   while (a <= -Math.PI) a += 2 * Math.PI;
@@ -28,7 +26,7 @@ function wrapAngle(a) {
 }
 
 /**
- * @typedef {object} AiProgress consulta da pista na posicao do kart (vem da simulacao)
+ * @typedef {object} AiProgress onde o kart esta na pista
  * @property {number} s arco ao longo da pista (m)
  * @property {number} offset lado da linha central (m, + = esquerda)
  */
@@ -50,13 +48,13 @@ export function createAiDriver({ type, profile, layout, seed }) {
   const maxOffset = Math.max(0, layout.width / 2 - kart.collisionRadius - AI.edgeMargin);
   const rng = createRng(seed);
 
-  /** Curvatura maxima (1/m) da direcao normal na velocidade v: o esterco cai com v (fisica). */
+  // curvatura maxima (1/m) que da pra fazer sem drift na velocidade v (a direcao diminui com a velocidade)
   const normalCapacity = (v) =>
     Math.tan(STEERING.maxSteer / (1 + (v / STEERING.steerFalloffSpeed) ** 2)) / wheelBase;
 
-  // ---- tabelas por waypoint (uma vez por IA: dependem do tipo e do perfil, nao do estado) ----
-  const kappaAbs = new Float64Array(n); // |curvatura| suavizada (maximo da janela)
-  const kappaSigned = new Float64Array(n); // com sinal (+ = esquerda), do ponto de maior |curvatura| da janela
+  // ---- tabelas por waypoint, calculadas uma vez so ----
+  const kappaAbs = new Float64Array(n); // |curvatura| (o maximo dos vizinhos)
+  const kappaSigned = new Float64Array(n); // a mesma, com sinal (+ = esquerda)
   for (let k = 0; k < n; k++) {
     let best = 0;
     for (let j = -AI.curveSmoothing; j <= AI.curveSmoothing; j++) {
@@ -67,7 +65,7 @@ export function createAiDriver({ type, profile, layout, seed }) {
     kappaAbs[k] = Math.abs(best);
   }
 
-  /** Maior velocidade com que a direcao normal faz a curvatura k (com a margem do perfil). */
+  // velocidade maxima pra fazer a curvatura k sem drift (com a margem do perfil)
   function normalCornerSpeed(k) {
     let lo = MIN_CORNER_SPEED;
     let hi = kart.maxSpeed * 1.2;
@@ -81,11 +79,11 @@ export function createAiDriver({ type, profile, layout, seed }) {
     return lo;
   }
 
-  // Curvatura maxima que o drift do tipo faz: a trajetoria tem curvatura cos(deriva) * tan(esterco) / L
+  // curvatura maxima no drift: a trajetoria tem curvatura cos(deriva) * tan(direcao) / L
   const driftMaxCurvature =
     (AI.driftCurvatureScale * AI.driftSlipCos * Math.tan(DRIFT.steerInner * kart.drift.steerScale)) / wheelBase;
-  // ...e o drift nao consegue ser mais reto que o esterco "neutro": curvas mais abertas ficam na direcao
-  // normal (com freada), e o drift acaba quando a curva a frente fica mais aberta que isto
+  // e a minima, porque no drift nao da pra ir mais reto que a direcao neutra. Curvas mais abertas
+  // que isso sao feitas sem drift, e o drift termina quando a curva abre
   const driftMinCurvature =
     (AI.driftMinScale * AI.driftSlipCos * Math.tan(DRIFT.steerNeutral * kart.drift.steerScale)) / wheelBase;
   const driftExitCurvature = AI.driftExitScale * driftMinCurvature;
@@ -97,8 +95,8 @@ export function createAiDriver({ type, profile, layout, seed }) {
     outer: DRIFT.steerOuter * kart.drift.steerScale,
   };
 
-  const cornerLimit = new Float64Array(n); // velocidade maxima ao passar pelo waypoint (BIG nos de drift)
-  const driftCurve = new Uint8Array(n); // 1 = curva que o AI faz em drift
+  const cornerLimit = new Float64Array(n); // velocidade maxima em cada waypoint (BIG nos de drift)
+  const driftCurve = new Uint8Array(n); // 1 = faz essa curva em drift
   for (let k = 0; k < n; k++) {
     const vNormal = normalCornerSpeed(kappaAbs[k]);
     const drift = driftEnabled && vNormal < AI.slowCurveFraction * kart.maxSpeed && kappaAbs[k] >= driftMinCurvature && kappaAbs[k] <= driftMaxCurvature;
@@ -106,7 +104,7 @@ export function createAiDriver({ type, profile, layout, seed }) {
     cornerLimit[k] = drift ? BIG : vNormal;
   }
 
-  // ---- estado do motorista ----
+  // ---- estado da IA ----
   let noise = 0;
   let noiseTarget = 0;
   let noiseTimer = 0;
@@ -114,11 +112,11 @@ export function createAiDriver({ type, profile, layout, seed }) {
   let stuckTimer = 0;
   let reverseTimer = 0;
 
-  /** Leitura de depuracao/testes (sem alocar). */
+  // so pra debug e testes
   const debug = { mode: 'normal', vLimit: BIG, speed: 0, aimKappa: 0, obstacle: false };
 
   /**
-   * Preenche o `input` deste passo.
+   * Decide o input do passo.
    * @param {import('../physics/kartState.js').KartInput} input saida
    * @param {import('../physics/kartState.js').KartState} state so leitura
    * @param {AiProgress} progress
@@ -135,10 +133,10 @@ export function createAiDriver({ type, profile, layout, seed }) {
     const s = progress.s;
     const k0 = Math.min(n - 1, Math.floor(s / spacing));
 
-    // ---- 1. planejamento de velocidade: o limite de cada waypoint a frente, trazido ate aqui pela
-    // freada que o perfil conta ter (v_permitida^2 = v_curva^2 + 2 a d)
+    // ---- 1. velocidade: pra cada waypoint a frente, ate que velocidade da pra estar agora e ainda
+    // frear a tempo (v^2 = v_curva^2 + 2 a d)
     let vLimit = BIG;
-    let entryKappa = 0; // curva de drift mais fechada na janela de entrada (com sinal)
+    let entryKappa = 0; // curva de drift mais fechada logo a frente (com sinal)
     const entryWindow = Math.max(AI.driftEntryMin, speed * AI.driftEntryWindow * profile.drift);
     for (let j = 1; j <= AI.horizonWaypoints; j++) {
       const k = (k0 + j) % n;
@@ -148,8 +146,8 @@ export function createAiDriver({ type, profile, layout, seed }) {
       if (d <= entryWindow && driftCurve[k] && kappaAbs[k] > Math.abs(entryKappa)) entryKappa = kappaSigned[k];
     }
 
-    // ---- 2. outros karts, em coordenadas da PISTA (arco a frente e diferenca de lado), que nao se
-    // confundem nas curvas: o mais proximo a frente (ou ao lado) decide o desvio e a velocidade
+    // ---- 2. outros karts. Usa a posicao ao longo da pista (s e lado) em vez de x/z, pra nao se
+    // confundir nas curvas. O mais perto a frente (ou do lado) decide pra onde desviar
     let obstacleDist = Infinity;
     let obstacleLeft = 0;
     let obstacleSpeed = 0;
@@ -158,7 +156,7 @@ export function createAiDriver({ type, profile, layout, seed }) {
       let ahead = (o.respawn.s - s) % layout.length;
       if (ahead > layout.length / 2) ahead -= layout.length;
       else if (ahead < -layout.length / 2) ahead += layout.length;
-      const dl = o.respawn.offset - progress.offset; // + = o esta mais a esquerda que eu
+      const dl = o.respawn.offset - progress.offset; // + = o outro esta mais a esquerda
       if (ahead > -AI.avoidBeside && ahead < AI.avoidRange && Math.abs(dl) < AI.avoidWidth && ahead < obstacleDist) {
         obstacleDist = ahead;
         obstacleLeft = dl;
@@ -175,7 +173,7 @@ export function createAiDriver({ type, profile, layout, seed }) {
     }
     avoidOffset += clamp(avoidTarget - avoidOffset, -AI.avoidRate * DT, AI.avoidRate * DT);
 
-    // ---- 3. ponto de mira na linha (arco s + ld) e curvatura la
+    // ---- 3. ponto de mira
     const ld = clamp(profile.lookBase + profile.lookGain * speed, AI.lookMin, AI.lookMax);
     const aim = (s + ld) / spacing;
     const i0 = Math.floor(aim) % n;
@@ -192,8 +190,8 @@ export function createAiDriver({ type, profile, layout, seed }) {
     const tx = wp.x[i0] + (wp.x[i1] - wp.x[i0]) * t + Math.cos(hd) * offset;
     const tz = wp.z[i0] + (wp.z[i1] - wp.z[i0]) * t - Math.sin(hd) * offset;
 
-    // ---- 4. curvatura pedida (perseguicao pura). No drift a direcao de referencia e a da VELOCIDADE (a
-    // trajetoria real), fora do drift e o nariz.
+    // ---- 4. quanto precisa curvar (perseguicao pura). No drift a referencia e a direcao da velocidade,
+    // porque o nariz nao aponta pra onde o kart vai
     const drifting = state.drifting && speed > 3;
     const ref = drifting ? Math.atan2(vx, vz) : heading;
     const rs = Math.sin(ref);
@@ -202,15 +200,15 @@ export function createAiDriver({ type, profile, layout, seed }) {
     const dz = tz - state.position.z;
     const dist = Math.max(0.5, Math.hypot(dx, dz));
     const ahead = dx * rs + dz * rc;
-    const left = dx * rc - dz * rs; // + = o ponto esta a esquerda
-    // arco circular ate o ponto: k = 2 sin(alpha) / d; atras do kart, curva o maximo para o lado do ponto
+    const left = dx * rc - dz * rs; // + = ponto a esquerda
+    // arco ate o ponto: k = 2 sin(alpha) / d. Se o ponto ficou pra tras, vira tudo pro lado dele
     const kappaWanted = ahead > 0 ? (2 * left) / (dist * dist) : left >= 0 ? 1 : -1;
 
-    // ---- 5. decide o drift (liga/desliga com histerese)
+    // ---- 5. entra ou sai do drift
     let wantDrift = false;
     if (driftEnabled) {
       if (state.drifting) {
-        const side = -state.driftDir; // + = a curva e para a esquerda
+        const side = -state.driftDir; // + = curva pra esquerda
         wantDrift =
           Math.abs(aimKappa) >= driftExitCurvature &&
           Math.sign(aimKappa) === side &&
@@ -220,7 +218,7 @@ export function createAiDriver({ type, profile, layout, seed }) {
       }
     }
 
-    // ---- 6. comandos
+    // ---- 6. monta os comandos
     let steer;
     let throttle;
     let brake;
@@ -228,7 +226,7 @@ export function createAiDriver({ type, profile, layout, seed }) {
     const trackErr = wrapAngle(wp.heading[k0] - heading);
 
     if (reverseTimer > 0) {
-      // Re: ao andar para tras o yaw inverte, entao o esterco sai invertido para apontar o nariz ao ponto
+      // de re o volante funciona ao contrario, entao inverte
       mode = 'reverse';
       reverseTimer -= DT;
       throttle = 0;
@@ -240,10 +238,10 @@ export function createAiDriver({ type, profile, layout, seed }) {
       throttle = 1;
       brake = 0;
       if (!state.drifting) {
-        // entrada: esterco todo para o lado da curva (define o lado do drift); curva a esquerda = steer -1
+        // entrando: vira tudo pro lado da curva (e isso que define o lado do drift)
         steer = entryKappa > 0 ? -1 : 1;
       } else {
-        // dentro do drift: escolhe o esterco que da a curvatura pedida. Trajetoria: k = cos(deriva) tan(d) / L
+        // ja no drift: acha a direcao que da a curvatura que precisa (k = cos(deriva) tan(d) / L)
         const vF = state.forwardSpeed;
         const vL = vx * cosH - vz * sinH;
         const cosSlip = Math.max(0.5, vF > 0 ? vF / Math.max(0.1, Math.hypot(vF, vL)) : 1);
@@ -272,7 +270,7 @@ export function createAiDriver({ type, profile, layout, seed }) {
         throttle = clamp((Math.min(vTop, vLimit) - speed) * AI.throttleGain, 0, 1);
       }
 
-      // Virado para o lado errado e devagar: gira o nariz para a pista (a re cobre o caso de encostado)
+      // virado pro lado errado e devagar: vira de volta pra pista
       if (Math.abs(trackErr) > AI.turnedAroundAngle && speed < 8) {
         steer = trackErr > 0 ? -1 : 1;
         throttle = 0.6;
@@ -281,7 +279,7 @@ export function createAiDriver({ type, profile, layout, seed }) {
       }
     }
 
-    // ---- 7. preso: tentando andar sem sair do lugar -> re por reverseTime
+    // ---- 7. se ficou preso, da re por um tempo
     if (reverseTimer <= 0 && throttle > 0 && speed < AI.stuckSpeed && !state.drifting) stuckTimer += DT;
     else stuckTimer = 0;
     if (stuckTimer >= AI.stuckTime) {
@@ -289,7 +287,7 @@ export function createAiDriver({ type, profile, layout, seed }) {
       stuckTimer = 0;
     }
 
-    // ---- 8. erro de esterco (sorteado com a seed, suavizado): so no esterco, nunca nos comandos de drift
+    // ---- 8. um errinho na direcao pra nao ficar perfeito demais (so na direcao, nao no drift)
     noiseTimer -= DT;
     if (noiseTimer <= 0) {
       noiseTarget = (rng() * 2 - 1) * profile.steerNoise;
@@ -298,7 +296,7 @@ export function createAiDriver({ type, profile, layout, seed }) {
     noise += (noiseTarget - noise) * Math.min(1, AI.noiseRate * DT);
     steer = clamp(steer + (mode === 'drift' && !state.drifting ? 0 : noise), -1, 1);
 
-    // um drift cancelado pela fisica (freio, grama...) exige soltar o botao antes de poder entrar de novo
+    // se o drift foi cancelado (freio, grama...), tem que soltar o botao antes de tentar de novo
     input.throttle = throttle;
     input.brake = brake;
     input.steer = steer;
@@ -314,7 +312,7 @@ export function createAiDriver({ type, profile, layout, seed }) {
   return {
     update,
     debug,
-    /** Zera o estado interno (respawn/reinicio). O RNG continua a sequencia: determinismo por seed. */
+    // zera o estado (respawn/reinicio). o RNG continua de onde parou
     reset() {
       noise = noiseTarget = noiseTimer = 0;
       avoidOffset = stuckTimer = reverseTimer = 0;

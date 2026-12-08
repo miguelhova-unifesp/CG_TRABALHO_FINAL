@@ -1,4 +1,4 @@
-// Ponto de entrada: carrega o CSS da interface e cria o jogo (ver game.js).
+// entrada do jogo: so carrega o css e chama o createGame
 import './ui/ui.css';
 import { createGame } from './game.js';
 

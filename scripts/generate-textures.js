@@ -1,5 +1,5 @@
-// Gera as texturas PNG do jogo em public/textures/ de forma deterministica (seed fixa).
-// Uso: npm run textures
+// Gera as texturas PNG do jogo em public/textures/. Usa seed fixa, entao sai sempre igual.
+// Rodar com: npm run textures
 
 import { mkdirSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
@@ -24,7 +24,7 @@ const smooth = (e0, e1, x) => {
 const mod = (a, n) => ((a % n) + n) % n;
 const fract = (x) => x - Math.floor(x);
 
-/** Imagem RGB em float [0,1]. */
+// imagem RGB com valores de 0 a 1
 function createImage(w, h) {
   return { w, h, data: new Float32Array(w * h * 3) };
 }
@@ -59,7 +59,7 @@ function writePng(name, img) {
   console.log(`${name}.png  ${img.w}x${img.h}`);
 }
 
-/** Ruido de valor periodico (periodo px x py celulas), interpolacao quintica. */
+// value noise que repete (px x py celulas)
 function valueNoise(rng, px, py) {
   const lattice = new Float32Array(px * py);
   for (let i = 0; i < lattice.length; i++) lattice[i] = rng();
@@ -75,8 +75,8 @@ function valueNoise(rng, px, py) {
 }
 
 /**
- Soma de oitavas (fbm) amostrada na imagem inteira; periodica porque cada oitava tem um numero
- inteiro de celulas na largura e na altura. Saida em [0,1].
+ fbm (varias oitavas de ruido somadas). Como cada oitava tem um numero inteiro de celulas, o
+ resultado tambem repete sem emenda. Sai de 0 a 1.
  */
 function fbm(rng, w, h, cellsX, cellsY, octaves, gain = 0.5) {
   const out = new Float32Array(w * h);
@@ -95,8 +95,8 @@ function fbm(rng, w, h, cellsX, cellsY, octaves, gain = 0.5) {
 }
 
 /**
- Normal map (espaco tangente, convencao OpenGL: verde = +V) a partir de uma altura.
- A imagem e carregada com flipY, entao a linha de cima e v = 1: dh/dv = h(y-1) - h(y+1).
+ Gera o normal map a partir de um mapa de altura (padrao OpenGL, verde = +V).
+ Como a imagem e carregada com flipY, a linha de cima e v = 1.
  */
 function normalFromHeight(height, w, h, strength, { wrapX = true, wrapY = true } = {}) {
   const img = createImage(w, h);
@@ -118,7 +118,7 @@ function normalFromHeight(height, w, h, strength, { wrapX = true, wrapY = true }
   return img;
 }
 
-/** Espalha "pedras" (discos) periodicos: chama fn(x, y, k, peso) para cada pixel coberto. */
+// espalha pedrinhas (discos) e chama fn(x, y, k, peso) em cada pixel delas
 function scatterDiscs(rng, w, h, count, rMin, rMax, fn) {
   for (let k = 0; k < count; k++) {
     const cx = rng() * w, cy = rng() * h, r = mix(rMin, rMax, rng()), kind = rng();
@@ -131,7 +131,7 @@ function scatterDiscs(rng, w, h, count, rMin, rMax, fn) {
   }
 }
 
-// fonte bitmap 3x5 (checker) 
+// fonte 3x5 pros numeros do xadrez
 
 const GLYPHS = {
   0: '111101101101111', 1: '010110010010111', 2: '111001111100111', 3: '111001111001111',
@@ -165,7 +165,7 @@ function hsl(hue, s, l) {
   return [0, 8, 4].map((n) => l - a * Math.max(-1, Math.min(k(n) - 3, 9 - k(n), 1)));
 }
 
-// pista 
+// pista
 
 function asphalt(rng) {
   const S = 1024;
@@ -189,7 +189,7 @@ function asphalt(rng) {
     let l = 0.37 + (base[i] - 0.5) * 0.12 - tar * 0.04;
     if (stone[i] > 0) l = mix(l, 0.55, 0.45);
     else if (stone[i] < 0) l = mix(l, 0.25, 0.45);
-    c[0] = l * 0.97; c[1] = l * 0.99; c[2] = l * 1.06; // cinza levemente azulado (estilizado)
+    c[0] = l * 0.97; c[1] = l * 0.99; c[2] = l * 1.06; // cinza meio azulado
   });
 
   fillImage(rough, (x, y, c) => {
@@ -210,7 +210,7 @@ function grass(rng) {
   const base = fbm(rng, S, S, 6, 6, 5);
   const blades = new Float32Array(S * S);
 
-  // tufos: tracos curtos verticais, claros ou escuros
+  // tufos de grama
   
   for (let k = 0; k < 9000; k++) {
     const x0 = Math.floor(rng() * S), y0 = Math.floor(rng() * S), len = 3 + Math.floor(rng() * 6);
@@ -222,7 +222,7 @@ function grass(rng) {
   
   fillImage(img, (x, y, c) => {
     const i = y * S + x;
-    // faixas de corte (2 por tile = faixas de grassTile/2 m no mundo), bordas suaves e periodicas
+    // faixas de grama cortada (2 por tile)
     const stripe = 0.5 + 0.5 * Math.cos((y / S) * Math.PI * 2);
     let k = 0.9 + (base[i] - 0.5) * 0.35 + (stripe - 0.5) * 0.16 + blades[i] * 0.07;
     c[0] = 0.33 * k; c[1] = 0.63 * k; c[2] = 0.2 * k;
@@ -239,7 +239,7 @@ function curb(rng) {
   fillImage(img, (x, y, c) => {
     const i = y * W + x;
     const t = y / H;
-    // bordas entre blocos levemente suavizadas (sem serrilhado no mipmap)
+    // suaviza a borda entre os blocos pra nao serrilhar
     const red = smooth(0.0, 0.01, t) * (1 - smooth(0.49, 0.5, t));
     const edge = Math.min(x, W - 1 - x) < 8 ? 0.8 : 1; // filete escuro nas 2 bordas
     const wear = 0.94 + (n[i] - 0.5) * 0.16;
@@ -312,23 +312,23 @@ function guardrail(rng) {
     }
   }
   writePng('guardrail_color', color);
-  // u nao e periodico (perfil aberto): normal sem wrap em x
+  // o u nao repete aqui, entao sem wrap em x
   writePng('guardrail_normal', normalFromHeight(height, W, H, 8, { wrapX: false }));
   writePng('guardrail_roughness', rough);
 }
 
 // kart (atlas)
 
-// Regioes "tingiveis" (pintura) usam base clara: o material multiplica pela cor do kart.
+// as partes pintadas sao claras porque o material multiplica pela cor do kart
 const WHITE = 0.95;
-const ACCENT = 0.55; // faixa: sai num tom mais escuro da cor do kart
+const ACCENT = 0.55; // faixas (ficam num tom mais escuro da cor)
 const DARK = 0.2;
 
 function g(l) {
   return [l, l, l];
 }
 
-/** Funcoes (s, t) -> cor, com s, t em [0,1] (t = 1 no topo do retangulo). */
+// funcoes que dao a cor de cada regiao do atlas, (s, t) de 0 a 1
 const PAINTERS = {
   bodySide(s, t) {
     const z = mix(BODY_FRAME.zMin, BODY_FRAME.zMax, s);
@@ -351,8 +351,8 @@ const PAINTERS = {
     const y = mix(BODY_FRAME.yMin, BODY_FRAME.yMax, t);
     if (y < 0.2) return g(0.25); // para-choque
     if (Math.abs(x) < 0.3 && y < 0.3) return g(Math.floor(y * 60) & 1 ? 0.08 : 0.18); // grade
-    // farois baixos: a frente do sport so tem ~17 cm de altura (y 0.17..0.34)
-    // 2o par, mais alto: so aparece nas frentes altas (sedan, gol, ford); no sport essa altura e capo
+    // farois de baixo (a frente do sport e bem baixa)
+    // farois de cima, so aparecem nos carros com frente alta
     const lamp = Math.min(Math.hypot(Math.abs(x) - 0.45, y - 0.27), Math.hypot(Math.abs(x) - 0.45, y - 0.5)) / 0.06;
     if (lamp < 1) return g(lamp > 0.8 ? 0.3 : 1);
     return g(WHITE);
@@ -381,7 +381,7 @@ const PAINTERS = {
     const off = Math.abs(t - 0.5);
     if (off > 0.42) return g(0.13); // ombros
     if (off < 0.025) return g(0.05); // sulco central
-    const lug = fract(s * TREAD_LUGS + off * 0.9); // garras em "V": periodo inteiro na volta
+    const lug = fract(s * TREAD_LUGS + off * 0.9); // garras em V
     return g(lug < 0.2 ? 0.04 : 0.1);
   },
   suit(s, t) {
@@ -396,14 +396,13 @@ const PAINTERS = {
   },
 };
 
-// Pecas cujo UV da a volta (u = 0 e u = 1 no mesmo meridiano): a margem repete o outro lado
+// pecas em que o UV da a volta (u = 0 e u = 1 se encontram), a margem copia o outro lado
 const WRAP_S = new Set(['tread', 'suit', 'skin']);
 const GUTTER = 8;
 
 /**
- Relevo e rugosidade do pneu, no mesmo layout do atlas: (s, t) -> [altura 0..1, rugosidade 0..1].
- So a banda e a tampa tem relevo; o resto do atlas fica plano (normal (0,0,1)) e rugosidade 1.
- Mesma geometria do desenho de cor (PAINTERS.tread / PAINTERS.hub), para relevo e cor coincidirem.
+ Relevo e rugosidade do pneu, no mesmo layout do atlas. Retorna [altura, rugosidade].
+ So o pneu tem relevo, o resto fica plano. Tem que bater com o desenho da cor la em cima.
  */
 const RELIEF = {
   tread(s, t) {
@@ -445,7 +444,7 @@ function kartAtlasRelief() {
       }
     }
   }
-  // Atlas nao e periodico: sem wrap (o degrau na borda da margem fica fora das pecas)
+  // o atlas nao repete, entao sem wrap
   writePng('kart_atlas_normal', normalFromHeight(height, S, S, 3, { wrapX: false, wrapY: false }));
   writePng('kart_atlas_roughness', rough);
 }
@@ -462,7 +461,7 @@ function kartAtlas(rng) {
         let s = (x + 0.5 - x0) / w;
         s = WRAP_S.has(name) ? fract(s) : clamp01(s);
         const t = clamp01(1 - (y + 0.5 - y0) / h);
-        const k = 0.97 + grain[y * S + x] * 0.06; // granulado leve da pintura
+        const k = 0.97 + grain[y * S + x] * 0.06; // um granulado leve na pintura
         const [r, gg, b] = paint(s, t);
         setPixel(img, x, y, r * k, gg * k, b * k);
       }
@@ -471,16 +470,16 @@ function kartAtlas(rng) {
   writePng('kart_atlas', img);
 }
 
-// concreto (tunel, arquibancada) e quadriculado da chegada
+// concreto e xadrez da chegada
 
-/** Concreto em paineis: 1 tile = TRACK_GEN.tunnel.uvTile m nos 2 eixos, junta nas bordas do tile. */
+// concreto em placas, com a junta na borda de cada tile
 function concrete(rng) {
   const S = 512;
   const base = fbm(rng, S, S, 8, 8, 5);
   const stains = fbm(rng, S, S, 3, 3, 3);
   const height = new Float32Array(S * S);
   for (let i = 0; i < height.length; i++) height[i] = base[i] * 0.35;
-  // poros (bolhas da forma) e furos dos tirantes nos 4 cantos do painel
+  // furinhos e os furos nos cantos de cada placa
   scatterDiscs(rng, S, S, 2600, 0.8, 2.2, (x, y, _k, w) => {
     height[y * S + x] -= w * 0.35;
   });
@@ -502,16 +501,16 @@ function concrete(rng) {
   const color = createImage(S, S);
   fillImage(color, (x, y, c) => {
     const i = y * S + x;
-    const stain = smooth(0.55, 0.8, stains[i]); // escorrido/sujeira mais escura
+    const stain = smooth(0.55, 0.8, stains[i]); // manchas de sujeira
     let l = 0.62 + (base[i] - 0.5) * 0.12 - stain * 0.12 + Math.min(0, height[i]) * 0.35;
     if (seam(x, y)) l = 0.36;
-    c[0] = l * 1.02; c[1] = l; c[2] = l * 0.95; // cinza levemente quente
+    c[0] = l * 1.02; c[1] = l; c[2] = l * 0.95; // cinza meio amarelado
   });
   writePng('concrete_color', color);
   writePng('concrete_normal', normalFromHeight(height, S, S, 3));
 }
 
-/** Quadriculado 2 x 2 (preto/branco) da linha de chegada; o material repete na largura. */
+// xadrez 2x2 da chegada (o material repete)
 function finishChecker() {
   const S = 256;
   const img = createImage(S, S);
@@ -539,8 +538,8 @@ function uvChecker() {
       drawRect(img, x0, y0, 2, C, g(0.05));
       const label = String(r * N + col).padStart(2, '0');
       const ink = light ? g(0.08) : g(0.97);
-      drawText(img, label, x0 + 34, y0 + 22, 9, ink); // 2 digitos de 27x45 px
-      // setas: +U para a direita, +V para cima
+      drawText(img, label, x0 + 34, y0 + 22, 9, ink);
+      // setas: +U pra direita, +V pra cima
       drawRect(img, x0 + 14, y0 + C - 16, 40, 3, ink);
       for (let k = 0; k < 6; k++) drawRect(img, x0 + 48 + k, y0 + C - 22 + k, 1, 15 - 2 * k, ink);
       drawText(img, 'U', x0 + 58, y0 + C - 24, 3, ink);
@@ -557,13 +556,13 @@ function uvChecker() {
 // main
 
 mkdirSync(OUT, { recursive: true });
-// Cada textura com seu proprio RNG: mudar uma nao altera as outras
+// cada textura tem seu RNG, assim mexer numa nao muda as outras
 asphalt(createRng(SEED + 1));
 grass(createRng(SEED + 2));
 curb(createRng(SEED + 3));
 guardrail(createRng(SEED + 4));
 kartAtlas(createRng(SEED + 5));
-kartAtlasRelief(); // sem ruido: nao usa RNG
+kartAtlasRelief(); // esse nao usa RNG
 uvChecker();
 concrete(createRng(SEED + 6));
 finishChecker();

@@ -1,10 +1,10 @@
-// HUD de corrida (HTML/CSS + um canvas 2D para o mini-mapa). So le o que o jogo manda em `update(view)`;
-// escreve no DOM apenas quando o valor muda (sem refluxo por frame).
+// HUD da corrida (HTML/CSS e um canvas pro mini-mapa).
+// So mexe no DOM quando o valor muda, pra nao pesar a cada frame.
 import { MINITURBO } from '../config/tuning.js';
 import { cssHex, formatTime, ordinal } from './format.js';
 import { createMinimapLayout } from './minimapLayout.js';
 
-const LEVEL_COLORS = ['#6aa9ff', '#ff9a2e', '#c77dff']; // azul, laranja, roxo (como as faiscas)
+const LEVEL_COLORS = ['#6aa9ff', '#ff9a2e', '#c77dff']; // azul, laranja, roxo (mesmas das faiscas)
 const MAP_SIZE = 180;
 
 function el(tag, className, parent) {
@@ -16,7 +16,7 @@ function el(tag, className, parent) {
 
 /**
  * @param {{ trackX: ArrayLike<number>, trackZ: ArrayLike<number>, parent?: HTMLElement }} options
- *   pontos da linha central (waypoints) para desenhar o mini-mapa
+ *   pontos da pista pro mini-mapa
  */
 export function createHud({ trackX, trackZ, parent = document.body }) {
   const layer = el('div', 'ui-layer hidden', parent);
@@ -48,7 +48,7 @@ export function createHud({ trackX, trackZ, parent = document.body }) {
   }
   const turboLabel = el('div', 'turbo-label', turbo);
 
-  // mini-mapa: a pista e desenhada uma vez numa imagem; por frame so os karts
+  // a pista do mini-mapa e desenhada uma vez so, depois so redesenha os karts
   const mapCanvas = el('canvas', 'minimap', root);
   const dpr = Math.min(window.devicePixelRatio || 1, 2);
   mapCanvas.width = mapCanvas.height = MAP_SIZE * dpr;
@@ -84,7 +84,7 @@ export function createHud({ trackX, trackZ, parent = document.body }) {
   }
 
   const last = {};
-  /** textContent so quando mudou. */
+  // so troca o texto se mudou
   function setText(key, node, value) {
     if (last[key] !== value) {
       node.textContent = value;
@@ -110,12 +110,12 @@ export function createHud({ trackX, trackZ, parent = document.body }) {
       popupUntil = 0;
       for (const k of Object.keys(last)) delete last[k];
     },
-    /** Modo replay: so o selo "REPLAY" e o mini-mapa. */
+    // no replay mostra so o "REPLAY" e o mini-mapa
     setReplay(on) {
       root.classList.toggle('replay', on);
       replay.classList.toggle('hidden', !on);
     },
-    /** Popup do centro ("+174 DRIFT x3") por ~1,6 s (relogio da tela: so UI). */
+    // popup no meio da tela ("+174 DRIFT x3")
     popup(text, color) {
       popup.textContent = text;
       popup.style.color = color;
@@ -143,7 +143,7 @@ export function createHud({ trackX, trackZ, parent = document.body }) {
       setText('pending', scorePending, v.pending >= 10 ? `drift +${Math.round(v.pending)}` : '');
       setHtml('speed', speed, `${Math.round(v.speedKmh)}<small>km/h</small>`);
 
-      // miniturbo: barra = carga / ultimo limiar; cor do nivel; durante o boost a barra mostra o tempo que resta
+      // barra do miniturbo: mostra a carga, e durante o boost o tempo que falta
       const boosting = v.boost > 0;
       turbo.classList.toggle('boost', boosting);
       const frac = boosting ? v.boost : Math.min(1, v.charge / total);
@@ -181,7 +181,7 @@ export function createHud({ trackX, trackZ, parent = document.body }) {
         g.fill();
         g.stroke();
         if (k.player) {
-          // seta do nariz: frente do kart = (sin h, cos h) no mundo -> (-sin h, -cos h) na tela (X espelhado, Z para cima)
+          // setinha pra frente do kart (na tela o X e espelhado e o Z aponta pra cima)
           g.beginPath();
           g.moveTo(x, y);
           g.lineTo(x - Math.sin(k.heading) * 11, y - Math.cos(k.heading) * 11);

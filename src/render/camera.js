@@ -1,4 +1,4 @@
-// Cameras do jogador: 3a pessoa (perseguicao) e 1a pessoa (no capacete do piloto)
+// cameras do jogador: 3a pessoa (atras do kart) e 1a pessoa (no capacete)
 import { PerspectiveCamera, Vector3 } from 'three';
 import { CAMERA, FIRST_PERSON } from '../config/tuning.js';
 import { KART_SHAPES } from '../kart/kartShapes.js';
@@ -32,18 +32,18 @@ export function createChaseCamera(aspect) {
   return {
     camera,
     update,
-    /** Proximo update vai direto para a posicao desejada (ex.: reset do kart). */
+    // faz o proximo update pular direto pra posicao certa (usado no respawn/reset)
     snap() {
       snapped = false;
     },
   };
 }
 
-const HEAD_CENTER_ABOVE_SEAT = 0.49; // m - torso (0,4) + 0,9 x raio da cabeca (ver kart/kartModel.js)
+const HEAD_CENTER_ABOVE_SEAT = 0.49; // m - altura do centro da cabeca acima do banco
 
 /**
- * Camera em 1a pessoa: o olho fica no capacete do piloto e mira a frente do nariz. A posicao e o heading vem
- * do modelo (ja interpolados), entao acompanha o kart sem atraso.
+ * Camera em 1a pessoa, no capacete olhando pra frente.
+ * Pega a posicao direto do modelo (que ja ta interpolado), entao nao tem atraso nenhum.
  * @param {number} aspect
  */
 export function createFirstPersonCamera(aspect) {

@@ -85,7 +85,7 @@ describe('voltas por checkpoint (progresso na spline)', () => {
     expect(Math.abs(t.lapStart - (now - DT * 0.5))).toBeLessThanOrEqual(DT);
   });
 
-  it('checkpoint FORA DE ORDEM nao conta: atalho (salto de arco) e ressincronizacao', () => {
+  it('checkpoint fora de ordem nao conta: atalho (salto de arco) e ressincronizacao', () => {
     const t = createLapTracker(layout, 3, wrap(-10));
     walk(t, -10, layout.checkpoints[3] - 20); // cruzou a linha e os checkpoints 1 e 2; falta o 3
     const before = t.cpCount;
@@ -297,7 +297,7 @@ describe('maquina de estados da corrida', () => {
     const before = positionsOf(sim);
     const player = sim.karts[0];
     for (let i = 0; i < RACE.countdownSeconds * 60 - 1; i++) {
-      player.input.throttle = 1; // jogador "apertando" acelerar, esterco e drift
+      player.input.throttle = 1; // jogador "apertando" acelerar, direcao e drift
       player.input.steer = 1;
       player.input.drift = true;
       race.step();

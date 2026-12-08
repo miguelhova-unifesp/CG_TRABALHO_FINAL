@@ -41,7 +41,7 @@ describe('replay: buffer circular de snapshots', () => {
     expect(buf.duration).toBeCloseTo(59 * DT, 9);
   });
 
-  it('guarda so os ULTIMOS quadros: o 1o quadro reproduzido e o mais antigo ainda no buffer', () => {
+  it('guarda so os ultimos quadros: o 1o quadro reproduzido e o mais antigo ainda no buffer', () => {
     const buf = createReplayBuffer({ karts: 2, seconds: 1 });
     const karts = fakeKarts();
     for (let i = 0; i < 200; i++) {
@@ -56,7 +56,7 @@ describe('replay: buffer circular de snapshots', () => {
     expect(buf.states[1].position.z).toBeCloseTo(5, 6);
   });
 
-  it('interpola entre quadros (posicao, heading sem wrap, esterco, velocidade)', () => {
+  it('interpola entre quadros (posicao, heading sem wrap, direcao, velocidade)', () => {
     const buf = createReplayBuffer({ karts: 1, seconds: 1 });
     const karts = fakeKarts(1);
     for (let i = 0; i < 10; i++) {

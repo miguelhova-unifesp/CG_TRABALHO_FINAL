@@ -213,7 +213,7 @@ describe('os 4 tipos: drift diferente', () => {
     expect(radius('ford')).toBeGreaterThan(radius('sport'));
   });
 
-  it('o esterco do drift de cada tipo respeita o limite do pneu (maxSteer)', () => {
+  it('a direcao do drift de cada tipo respeita o limite do pneu (maxSteer)', () => {
     for (const type of TYPES) {
       const s = atSpeed(type);
       for (let i = 0; i < 120; i++) {

@@ -1,5 +1,5 @@
-// Textos e barras de atributos dos 4 carros do menu. As barras saem dos numeros de KART_TYPES
-// (config/tuning.js): nada e digitado a mao, entao ajustar o tuning ja atualiza o menu.
+// Descricao e barras de atributos dos carros no menu. As barras sao calculadas a partir do tuning.js,
+// entao se mudar algum valor la o menu ja atualiza sozinho.
 import { DRIFT, KART_TYPES } from '../config/tuning.js';
 
 export const CAR_INFO = {
@@ -9,7 +9,7 @@ export const CAR_INFO = {
   ford: { name: 'Ford', blurb: 'Picape baixa: o mais rápido na reta, mas acelera devagar. Drift estável e longo, com turbo lento.' },
 };
 
-/** Barras do menu, na ordem de exibicao. */
+// barras do menu, na ordem que aparecem
 export const STAT_LABELS = [
   ['speed', 'Velocidade'],
   ['accel', 'Aceleração'],
@@ -22,8 +22,8 @@ const types = Object.keys(KART_TYPES);
 const entrySpeed = (t) => DRIFT.minSpeed * KART_TYPES[t].drift.minSpeedScale;
 
 /**
- * Atributos do tipo, cada um em (0, 1], relativos ao melhor dos 4 (o melhor vale 1).
- * `drift` = facilidade de entrar (menor velocidade minima de drift = maior).
+ * Atributos de um carro de 0 a 1, comparando com o melhor dos 4 (que fica com 1).
+ * `drift` = quao facil e entrar no drift.
  * @param {import('../physics/kartState.js').KartTypeName} type
  */
 export function carStats(type) {

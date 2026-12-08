@@ -1,7 +1,6 @@
-// Menu inicial (HTML/CSS por cima do canvas): titulo, escolha do carro com preview 3D e barras de atributos,
-// cor/numero opcionais, "Comecar corrida" e a tela de controles. O preview 3D NAO e um canvas proprio: o
-// elemento `previewEl` e uma janela transparente e o jogo desenha o kart giratorio ali (viewport + scissor
-// do mesmo renderer, ver game.js). Este modulo so cuida do DOM e da selecao.
+// Menu inicial: escolha do carro, cor, numero, aerofolio e a tela de controles.
+// O preview 3D nao e um canvas separado: o previewEl e so um buraco transparente e o game.js desenha o
+// kart ali embaixo. Aqui so cuidamos do HTML e da escolha.
 import { KART_COLORS, KART_LOOKS, KART_TYPES } from '../config/tuning.js';
 import { CAR_INFO, STAT_LABELS, carStats } from './carInfo.js';
 import { cssHex } from './format.js';
@@ -35,7 +34,7 @@ function el(tag, className, text) {
 export function createMenu({ onStart, onChange, parent = document.body }) {
   const types = Object.keys(KART_TYPES);
   const selection = { type: 'sport', color: KART_LOOKS.sport.color, number: KART_LOOKS.sport.number, wing: KART_LOOKS.sport.wing };
-  const touched = { color: false, number: false, wing: false }; // o jogador mexeu: trocar de carro mantem a escolha
+  const touched = { color: false, number: false, wing: false }; // se o jogador mudou, trocar de carro nao reseta
 
   const layer = el('div', 'ui-layer');
   const root = el('div', 'menu');
@@ -201,7 +200,7 @@ export function createMenu({ onStart, onChange, parent = document.body }) {
 
   return {
     selection,
-    /** Janela do preview 3D (o jogo desenha o kart nela). */
+    // area onde o game.js desenha o kart
     previewEl,
     show() {
       layer.classList.remove('hidden');

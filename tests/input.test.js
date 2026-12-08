@@ -9,7 +9,7 @@ const steps = (from, target, n) => {
   return v;
 };
 
-describe('rampa de esterco do teclado', () => {
+describe('rampa de direcao do teclado', () => {
   it('sobe de 0 a +-1 em steerRampTime, sem pular (nao e digital)', () => {
     const n = Math.ceil(INPUT.steerRampTime / DT - 1e-9);
     const v1 = rampSteer(0, 1);
@@ -67,7 +67,7 @@ describe('gamepad', () => {
     expect(applyDeadzone(0.575)).toBeCloseTo(0.5, 6);
   });
 
-  it('analogico = esterco (+1 = direita), gatilhos = acelerar/frear, RB/X = drift', () => {
+  it('analogico = direcao (+1 = direita), gatilhos = acelerar/frear, RB/X = drift', () => {
     const out = createKartInput();
     expect(readGamepad(pad([0.6], { 7: 1, 5: 1 }), out)).toBe(true);
     expect(out.steer).toBeGreaterThan(0.4);

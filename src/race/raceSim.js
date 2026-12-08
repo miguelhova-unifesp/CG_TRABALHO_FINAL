@@ -1,7 +1,6 @@
-// Simulacao da corrida sem DOM e sem render: o jogo e os testes usam a mesma. Um step() = DT.
-// Ordem do passo (regra 3, fluxo em uma direcao):
-//   inputs (ja preenchidos por quem chama) -> fisica de cada kart (inclui rails) -> kart x kart
-//   -> consulta da pista na posicao final -> regras de corrida (respawn; voltas/pontuacao nas proximas fases)
+// Simulacao da corrida, sem nada de DOM ou render (assim os testes usam a mesma coisa que o jogo).
+// Cada step() avanca DT, nessa ordem:
+//   inputs -> fisica de cada kart -> colisao entre karts -> posicao na pista -> respawn
 import { createAiDriver } from '../ai/aiDriver.js';
 import { AI } from '../config/tuning.js';
 import { collideKarts } from '../physics/collisions.js';
@@ -13,7 +12,7 @@ import { createRespawnRecord, resetRespawnRecord, updateRespawn } from './respaw
  * @typedef {object} SimKart
  * @property {import('../physics/kartState.js').KartState} state
  * @property {import('../physics/kartState.js').KartInput} input preenchido antes de cada step()
- *   (teclado ou IA - mesma estrutura, regra 4)
+ *   (pelo teclado ou pela IA)
  * @property {import('./respawn.js').RespawnRecord} respawn
  * @property {number} slot vaga do grid
  * @property {string} type tipo do kart
@@ -26,7 +25,7 @@ import { createRespawnRecord, resetRespawnRecord, updateRespawn } from './respaw
  *   query: { surfaceAt: Function },
  *   layout: import('../track/trackLayout.js').TrackLayout,
  *   entries: Array<{ type: string, slot: number, ai?: (typeof import('../config/tuning.js').AI_PROFILES)[number] }>,
- *     com `ai`, o kart e dirigido por uma IA com esse perfil; sem ele, quem chama preenche `input`
+ *     se tiver `ai` o kart e da IA, senao quem chama tem que preencher o input
  * }} options
  */
 export function createRaceSim({ query, layout, entries }) {
@@ -36,13 +35,13 @@ export function createRaceSim({ query, layout, entries }) {
     const state = createKartState({ type, x: g.x, z: g.z, heading: g.heading });
     const respawn = createRespawnRecord();
     resetRespawnRecord(respawn, layout, g.s);
-    respawn.offset = slot & 1 ? 1 : -1; // lado do grid (+ = esquerda); a 1a consulta da pista corrige
+    respawn.offset = slot & 1 ? 1 : -1; // so um chute inicial, o primeiro passo ja corrige
     return { state, input: createKartInput(), respawn, slot, type, profile: ai ?? null, driver: makeDriver(type, slot, ai) };
   });
   const states = karts.map((k) => k.state);
   const info = { onAsphalt: true, index: 0, lateral: 0, offset: 0, s: 0, lx: 0, lz: 0 };
   let steps = 0;
-  /** Com `locked`, todos os inputs saem zerados (contagem da largada: ninguem se move antes do "VAI"). */
+  // com `locked` os inputs sao zerados (usado na contagem)
   let locked = false;
 
   function makeDriver(type, slot, profile) {
@@ -56,7 +55,7 @@ export function createRaceSim({ query, layout, entries }) {
         k.input.drift = false;
       }
     } else {
-      // a IA decide como o jogador: so escreve o KartInput (regra 4), uma vez por passo, antes da fisica
+      // a IA so preenche o input, igual o teclado
       for (const k of karts) if (k.driver) k.driver.update(k.input, k.state, k.respawn, karts);
     }
     for (const k of karts) stepKart(k.state, k.input, query);
@@ -71,7 +70,7 @@ export function createRaceSim({ query, layout, entries }) {
   return {
     karts,
     step,
-    /** Passos simulados desde a criacao (ou desde o ultimo reset). */
+    // passos desde o inicio (ou do ultimo reset)
     get steps() {
       return steps;
     },
@@ -81,19 +80,18 @@ export function createRaceSim({ query, layout, entries }) {
     set locked(value) {
       locked = value;
     },
-    /** Pedido manual de respawn (tecla R), aplicado no proximo step(). */
+    // respawn manual, acontece no proximo step()
     requestRespawn(index) {
       karts[index].respawn.requested = true;
     },
-    /** Passa a dirigir o kart `index` com uma IA (o jogador depois da bandeirada). */
+    // coloca uma IA no kart (usado no jogador depois que ele termina)
     attachDriver(index, profile) {
       const k = karts[index];
       k.profile = profile;
       k.driver = makeDriver(k.type, k.slot, profile);
     },
     /**
-     * Volta tudo para o grid: estados, inputs, registros de respawn e IAs (recriadas com a mesma seed:
-     * a mesma configuracao repete a mesma corrida). Nao aloca karts novos.
+     * Volta todo mundo pro grid. As IAs sao recriadas com a mesma seed, entao a corrida se repete igual.
      */
     reset() {
       for (const k of karts) {

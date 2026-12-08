@@ -1,7 +1,7 @@
-// Todos os numeros de fisica/IA/pontuacao, agrupados por sistema e com unidade no comentario.
-// Valores iniciais da etapa 1 - ajustar jogando (ver docs/TUNING.md).
+// Todos os numeros do jogo ficam aqui (fisica, IA, pontuacao, camera...), separados por sistema.
+// Boa parte foi ajustada na base do teste jogando, ver docs/TUNING.md
 
-// Passo fixo
+// passo fixo da simulacao
 export const DT = 1 / 60; // em segundos
 
 export const LOOP = {
@@ -9,10 +9,10 @@ export const LOOP = {
 };
 
 /*
-Os 4 tipos de kart (sport, sedan, gol, ford). Os 3 parametros por kart sao maxSpeed, engineAccel e
-lateralGrip; wheelBase e as medidas da capsula de colisao sao geometria (fisica e modelo usam a mesma
-fonte). `drift` = multiplicadores sobre os numeros base de DRIFT/MINITURBO, para cada tipo ter um drift
-diferente; sport e sedan ficam todos em 1 (fisica identica a de antes dos novos tipos).
+Tipos de kart. Os parametros "de verdade" sao maxSpeed, engineAccel e lateralGrip; wheelBase e a capsula
+de colisao sao so geometria (usados tanto na fisica quanto no modelo).
+`drift` multiplica os valores base de DRIFT/MINITURBO pra cada carro ter um drift com cara propria.
+No sport e no sedan ta tudo em 1.
   drift.gripScale: multiplica DRIFT.gripFactor (< 1 = mais de lado; > 1 = mais estavel)
   drift.steerScale: multiplica steerInner/Neutral/Outer (> 1 = arco mais fechado)
   drift.chargeRate: multiplica a carga do miniturbo (> 1 = turbo mais rapido)
@@ -20,19 +20,18 @@ diferente; sport e sedan ficam todos em 1 (fisica identica a de antes dos novos 
   drift.minSpeedScale: multiplica DRIFT.minSpeed (< 1 = entra no drift mais devagar)
 */
 export const KART_TYPES = {
-  // Equilibrado: o mais rapido em aceleracao, deriva grande
+  // equilibrado, acelera bem e derrapa bastante
   sport: {
     maxSpeed: 30, // m/s - motor para de empurrar aqui
     engineAccel: 14, // m/s^2 - aceleracao do motor com throttle
     lateralGrip: 8, // 1/s - taxa de decaimento da velocidade lateral (maior = mais aderente)
     wheelBase: 2.1, // m - distancia entre eixos
-    // Capsula de colisao no plano XZ: 2 circulos de raio collisionRadius, a +-collisionHalfSpan do
-    // centro ao longo do nariz (cobre ~1,85 x 3,0 m: carcaca + rodas)
+    // colisao = 2 circulos (frente e tras), cobre mais ou menos 1,85 x 3,0 m
     collisionRadius: 0.92, // m
     collisionHalfSpan: 0.6, // m
     drift: { gripScale: 1, steerScale: 1, chargeRate: 1, retentionScale: 1, minSpeedScale: 1 },
   },
-  // Mais aderente e mais lento; drift mais contido
+  // gruda mais no chao, mas e mais lento
   sedan: {
     maxSpeed: 27, // m/s
     engineAccel: 12.5, // m/s^2
@@ -42,8 +41,7 @@ export const KART_TYPES = {
     collisionHalfSpan: 0.68, // m
     drift: { gripScale: 1, steerScale: 1, chargeRate: 1, retentionScale: 1, minSpeedScale: 1 },
   },
-  // Hatch compacto: o drift "entra facil" (a partir de menos velocidade), vai bem de lado, fecha o arco
-  // e carrega o turbo rapido; em compensacao e o mais lento na reta
+  // hatch: entra no drift facil e carrega o turbo rapido, mas e o mais lento na reta
   gol: {
     maxSpeed: 26, // m/s
     engineAccel: 14, // m/s^2
@@ -53,8 +51,8 @@ export const KART_TYPES = {
     collisionHalfSpan: 0.55, // m
     drift: { gripScale: 0.9, steerScale: 1.1, chargeRate: 1.5, retentionScale: 1, minSpeedScale: 0.7 },
   },
-  // Picape baixa: o mais rapido na reta, mas acelera devagar. Drift estavel (pouca deriva, arco largo,
-  // nao perde velocidade) e turbo lento: compensa o drift longo e limpo
+  // picape: mais rapida na reta e acelera devagar. drift estavel e de arco aberto,
+  // turbo demora pra carregar (compensa fazer drift longo)
   ford: {
     maxSpeed: 32, // m/s
     engineAccel: 11, // m/s^2
@@ -66,9 +64,9 @@ export const KART_TYPES = {
   },
 };
 
-// Visual padrao de cada tipo no menu e na corrida (cor da carcaca, numero) e a paleta de cores do menu
+// cor, numero e aerofolio padrao de cada tipo + cores que aparecem no menu
 export const KART_LOOKS = {
-  sport: { color: 0xd7262e, number: 7, wing: true }, // wing = aerofolio traseiro (opcional por kart, regra 8)
+  sport: { color: 0xd7262e, number: 7, wing: true }, // wing = aerofolio
   sedan: { color: 0x2f6fd6, number: 12, wing: false },
   gol: { color: 0xf2c919, number: 21, wing: true },
   ford: { color: 0x2fa64a, number: 34, wing: false },
@@ -85,27 +83,27 @@ export const PHYSICS = {
 };
 
 export const STEERING = {
-  maxSteer: 0.45, // rad - esterco maximo das rodas parado (~26 graus)
-  steerFalloffSpeed: 9, // m/s - esterco cai com 1 / (1 + (v / isto)^2)
+  maxSteer: 0.45, // rad - direcao maxima das rodas parado (~26 graus)
+  steerFalloffSpeed: 9, // m/s - direcao cai com 1 / (1 + (v / isto)^2)
   steerRate: 3.0, // rad/s - velocidade com que as rodas viram ate o alvo
 };
 
-// Drift (Espaco + esterco). A direcao trava na entrada; o esterco so abre/fecha a curva.
-// Ver docs/PHYSICS.md. Estes sao os numeros de SENSACAO do drift: ajustar jogando.
+// Drift (espaco + direcao). O lado trava quando entra, depois a direcao so abre ou fecha a curva.
+// Mexer aqui muda muito a sensacao, testar jogando antes de commitar (docs/PHYSICS.md)
 export const DRIFT = {
   minSpeed: 8, // m/s - velocidade minima para entrar no drift
   exitSpeed: 5, // m/s - abaixo disso o drift acaba sozinho
   minSteer: 0.3, // adimensional - |steer| minimo para entrar (define o lado do drift)
   gripFactor: 0.3, // adimensional - multiplica lateralGrip no drift (menor = mais de lado)
-  steerInner: 0.16, // rad - esterco com o direcional para dentro da curva (raio ~13 m)
-  steerNeutral: 0.11, // rad - esterco sem direcional (raio ~19 m)
-  steerOuter: 0.06, // rad - esterco contra-esterco (raio ~35 m); nunca inverte o lado
+  steerInner: 0.16, // rad - direcao com o direcional para dentro da curva (raio ~13 m)
+  steerNeutral: 0.11, // rad - direcao sem direcional (raio ~19 m)
+  steerOuter: 0.06, // rad - contra-direcao (raio ~35 m); nunca inverte o lado
   speedRetention: 0.8, // adimensional [0, 1] - fracao da velocidade que a derrapagem tiraria e que volta para a frente
   enterTime: 0.15, // s - rampa da aderencia ate o valor de drift
   exitTime: 0.3, // s - rampa da aderencia de volta ao normal (sem "tranco" na saida)
 };
 
-// Corrida (race/): estados, voltas por checkpoint, fim de jogo. Tempos em segundos de simulacao.
+// corrida: voltas, contagem, fim de prova (tempos em segundos de simulacao)
 export const RACE = {
   laps: 3, // voltas da corrida
   playerSlot: 1, // vaga do jogador no grid 2 x 2 (0 = pole); os adversarios ocupam as outras
@@ -117,7 +115,7 @@ export const RACE = {
   estimatedMinSpeed: 5, // m/s - piso da velocidade media usada para estimar o tempo de quem nao terminou
 };
 
-// Pontuacao (race/score.js). Ver docs/SCORING.md. Pontos sao numeros inteiros no HUD.
+// pontuacao (race/score.js, detalhes em docs/SCORING.md)
 export const SCORE = {
   positionPoints: [1000, 600, 350, 150], // pontos por posicao final (1o, 2o, 3o, 4o)
   fastestLapBonus: 200, // pontos para quem fez a volta mais rapida da corrida
@@ -130,8 +128,8 @@ export const SCORE = {
   offTrackPerSecond: 15, // pontos perdidos por segundo fora do asfalto
 };
 
-// IA dos adversarios (ai/aiDriver.js). A IA so produz KartInput (regra 4); estes numeros dizem COMO ela
-// dirige. Ver docs/AI.md.
+// IA (ai/aiDriver.js). Ela so gera input como o jogador, esses valores mudam o jeito que ela dirige.
+// ver docs/AI.md
 export const AI = {
   seed: 20261118, // seed base do RNG de cada IA (soma o slot do grid)
   horizonWaypoints: 22, // waypoints olhados a frente para planejar a freada (~170 m)
@@ -139,10 +137,10 @@ export const AI = {
   lookMax: 32, // m
   curveSmoothing: 1, // waypoints de cada lado: a curvatura de um waypoint e o maximo da janela
   slowCurveFraction: 0.8, // adimensional - curva em que a direcao normal obriga a ir abaixo disto x maxSpeed vira curva de drift
-  driftCurvatureScale: 1.1, // adimensional - curvatura maxima de drift = isto x cos(deriva) x tan(esterco interno) / entre-eixos
-  driftMinScale: 0.9, // adimensional - curva so e de drift se for pelo menos isto x a curvatura do esterco neutro do tipo
+  driftCurvatureScale: 1.1, // adimensional - curvatura maxima de drift = isto x cos(deriva) x tan(direcao interna) / entre-eixos
+  driftMinScale: 0.9, // adimensional - curva so e de drift se for pelo menos isto x a curvatura da direcao neutra do tipo
   driftExitScale: 0.8, // adimensional - o drift termina quando a curva a frente fica abaixo de isto x a curvatura minima de drift
-  driftSlipCos: 0.85, // adimensional - cos tipico da deriva no drift (a curvatura da trajetoria e cos x tan(esterco) / L)
+  driftSlipCos: 0.85, // adimensional - cos tipico da deriva no drift (a curvatura da trajetoria e cos x tan(direcao) / L)
   driftEntryWindow: 0.45, // s - o drift comeca quando a curva que exige drift esta a menos de v x isto a frente
   driftEntryMin: 4, // m - janela minima de entrada
   driftSpeedMargin: 0.5, // m/s - folga sobre a velocidade minima de drift do tipo
@@ -157,16 +155,15 @@ export const AI = {
   avoidWidth: 2.5, // m - lateral maxima em que outro kart conta como obstaculo
   avoidRate: 6, // m/s - velocidade com que o desvio lateral anda
   followGap: 7, // m - atras de outro kart nessa distancia, nao passa da velocidade dele
-  noiseHold: 0.5, // s - de quanto em quanto tempo o erro de esterco sorteia um novo alvo
-  noiseRate: 2.5, // 1/s - suavizacao do erro de esterco
+  noiseHold: 0.5, // s - de quanto em quanto tempo o erro de direcao sorteia um novo alvo
+  noiseRate: 2.5, // 1/s - suavizacao do erro de direcao
   stuckSpeed: 1.2, // m/s - abaixo disto (tentando andar) conta como preso
   stuckTime: 0.8, // s - preso por este tempo -> engata a re
   reverseTime: 1.4, // s - duracao da re
   turnedAroundAngle: 1.9, // rad - angulo com a pista acima do qual o kart esta "virado" e devagar -> manobra
 };
 
-// 3 personalidades (sem trapaca: so mudam o jeito de dirigir). Todos os adversarios usam os mesmos
-// limites da fisica.
+// personalidades da IA. nenhuma roubando, todas tem a mesma fisica, so dirigem diferente
 export const AI_PROFILES = [
   {
     name: 'agressivo',
@@ -176,7 +173,7 @@ export const AI_PROFILES = [
     lookBase: 5, // m - distancia de mira parado
     lookGain: 0.3, // s - a distancia de mira cresce isto x velocidade
     lineOffset: 1.0, // m - desvio lateral fixo da linha (+ = esquerda)
-    steerNoise: 0.05, // [0, 1] - erro de esterco (fracao do curso), sorteado com o RNG com seed
+    steerNoise: 0.05, // [0, 1] - erro de direcao (fracao do curso), sorteado com o RNG com seed
     drift: 1.2, // adimensional - 0 = nunca usa drift; maior = comeca o drift mais cedo
     avoidance: 1.6, // m - quanto desvia de outro kart a frente (menor = mais teimoso)
   },
@@ -206,9 +203,9 @@ export const AI_PROFILES = [
   },
 ];
 
-// Miniturbo (physics/miniturbo.js). Carga = integral de (angulo de deriva em rad) x (velocidade em m/s)
-// durante o drift, em rad*m. Soltar o botao com carga >= limiar dispara o boost do nivel. Frear, sair do
-// asfalto ou ficar abaixo de DRIFT.exitSpeed cancela (sem boost); bater zera a carga. Ver docs/PHYSICS.md.
+// Miniturbo: durante o drift a carga vai somando (angulo de deriva x velocidade, em rad*m).
+// Soltou o drift com carga acima do limiar -> boost daquele nivel.
+// Frear, sair da pista ou ficar devagar demais cancela, e bater zera a carga.
 export const MINITURBO = {
   thresholds: [9, 23, 41], // rad*m - carga para os niveis 1 (azul), 2 (laranja) e 3 (roxo)
   duration: [0.55, 1.0, 1.5], // s - duracao do boost de cada nivel
@@ -216,7 +213,7 @@ export const MINITURBO = {
   speedBonus: [3, 5, 7], // m/s - quanto acima de maxSpeed o boost deixa o kart chegar
 };
 
-// Particulas do miniturbo (render/particles.js): so visual
+// particulas do miniturbo (so visual)
 export const PARTICLES = {
   capacity: 900, // particulas simultaneas (todas as fontes)
   sparkRate: 70, // faiscas/s por roda traseira no drift com nivel >= 1
@@ -228,26 +225,26 @@ export const PARTICLES = {
   levelColors: [0x2a8cff, 0xff8a1f, 0xc04bff], // azul, laranja, roxo (niveis 1..3)
 };
 
-// Animacao procedural do kart (so visual: kart/kartAnimation.js le o estado, nunca escreve)
+// animacao do kart (so visual, nao mexe na fisica)
 export const KART_ANIM = {
   driftWheelspin: 0.3, // adimensional - no drift as rodas de tras giram (1 + isto) x o que rolariam
-  // Chassi: rola para FORA da curva com a aceleracao lateral (velocidade x taxa de guinada) e mergulha na frenagem /
-  // levanta a frente na aceleracao (aceleracao longitudinal). Angulos pequenos: o chassi nao pode "descolar" das rodas.
+  // chassi inclina pra fora na curva, abaixa a frente freando e levanta acelerando.
+  // angulos pequenos senao parece que o chassi solta das rodas
   rollGain: 0.0035, // rad por (m/s^2) de aceleracao lateral
   rollMax: 0.075, // rad - ~4,3 graus
   pitchGain: 0.0016, // rad por (m/s^2) de aceleracao longitudinal
   pitchMax: 0.045, // rad - ~2,6 graus
   bodySmoothing: 9, // 1/s - quao rapido o chassi acompanha (maior = mais seco)
   accelSmoothing: 12, // 1/s - filtro da aceleracao longitudinal medida entre frames
-  // Volante, bracos e cabeca
+  // volante, bracos e cabeca
   steeringRatio: 3.2, // adimensional - volante gira isto x o angulo visual das rodas da frente (max ~82 graus)
   headSlipGain: 0.9, // adimensional - a cabeca gira isto x o angulo de deriva (olha para onde o kart realmente vai)
-  headSteerGain: 0.5, // adimensional - e isto x o esterco visual (antecipa a curva)
+  headSteerGain: 0.5, // adimensional - e isto x a direcao visual (antecipa a curva)
   headMax: 0.75, // rad - limite do giro da cabeca (~43 graus)
   headSmoothing: 7, // 1/s
 };
 
-// Geometria do volante e dos bracos (kart/kartRig.js; o cubo de cada tipo esta em kartShapes.js)
+// medidas do volante e dos bracos (kart/kartRig.js)
 export const KART_RIG = {
   tilt: 0.5, // rad - inclinacao do volante (topo para longe do piloto) e da coluna de direcao
   rimRadius: 0.13, // m - raio do aro do volante
@@ -263,7 +260,7 @@ export const OFFROAD = {
   extraDrag: 4, // m/s^2 - resistencia extra constante na grama
 };
 
-// Colisoes (physics/collisions.js): guard rail e kart x kart, no plano XZ
+// colisoes com o guard rail e entre karts
 export const COLLISION = {
   wallRestitution: 0.25, // adimensional [0, 1] - fracao da velocidade normal devolvida pelo rail (0 = gruda, 1 = quica)
   wallFriction: 0.35, // adimensional - atrito do rail: perda de velocidade tangencial = isto x impulso normal
@@ -271,7 +268,7 @@ export const COLLISION = {
   minImpactSpeed: 2, // m/s - velocidade normal minima para contar como batida (zera combo/turbo, penalidade)
 };
 
-// Respawn (race/respawn.js): mesma regra para jogador e IA (regra 4: a IA nao se teleporta sozinha)
+// respawn - vale igual pro jogador e pra IA
 export const RESPAWN = {
   offTrackTime: 4, // s - fora do asfalto seguido por isto -> respawn
   stuckTime: 3, // s - tentando andar (acelerador/freio) abaixo de stuckSpeed por isto -> respawn
@@ -283,7 +280,7 @@ export const RESPAWN = {
   sideOffset: 3, // m - deslocamento lateral nesse caso
 };
 
-// Camera em 1a pessoa (no capacete do piloto) e de TV do replay
+// camera em primeira pessoa (no capacete)
 export const FIRST_PERSON = {
   eyeAboveHead: 0.12, // m - olho acima do centro da cabeca
   lookAhead: 14, // m - ponto de mira a frente do nariz
@@ -291,7 +288,7 @@ export const FIRST_PERSON = {
   fov: 82, // graus
 };
 
-// Replay dos ultimos segundos antes do resultado (race/replay.js) com camera de TV (render/tvCamera.js)
+// replay que passa antes da tela de resultado
 export const REPLAY = {
   seconds: 10, // s - duracao do buffer circular (a 60 Hz)
   tail: 2.5, // s - depois que o jogador cruza a linha a gravacao continua por isto e para: o replay termina na chegada
@@ -300,8 +297,8 @@ export const REPLAY = {
 
 export const TV = {
   cutSeconds: 3, // s - de quanto em quanto tempo a camera de TV troca de posicao
-  // tomadas fixas ao lado da pista: a frente/atras do kart (m de arco), lado (m, alterna o lado a cada tomada),
-  // altura (m) e campo de visao (graus)
+  // posicoes da camera: quanto a frente do kart (m), distancia lateral (m, troca de lado a cada corte),
+  // altura (m) e fov (graus)
   shots: [
     { ahead: 35, lateral: 13, height: 2.6, fov: 38 },
     { ahead: 12, lateral: 11, height: 1.4, fov: 55 },
@@ -312,7 +309,7 @@ export const TV = {
   finishHeight: 3.4, // m
   finishFov: 45, // graus
   lookSmoothing: 6, // 1/s - suavizacao da mira
-  // No tunel (e perto dele) uma camera ao lado da pista ficaria atras da parede: ela segue o kart por tras
+  // dentro do tunel a camera lateral ficaria atras da parede, entao ela passa a seguir o kart
   tunnelMargin: 14, // m - antes e depois do tunel a camera ja usa a tomada de seguir
   followBehind: 9, // m - atras do kart
   followHeight: 2.4, // m
@@ -328,18 +325,17 @@ export const CAMERA = {
   fov: 65, // graus - campo de visao vertical
 };
 
-// Controles (core/input.js). Teclas por event.code: W/A/S/D e setas dirigem, Espaco = drift, R = respawn,
-// C = camera 1a/3a pessoa, Esc ou P = pausa, Enter = confirma (menu, resultados).
+// Controles: WASD/setas, espaco = drift, R = respawn, C = troca camera, Esc/P = pausa, Enter = confirma
 export const INPUT = {
-  steerRampTime: 0.12, // s - o teclado leva isto para ir de 0 a +-1 (FORA do drift; no drift o esterco continua digital)
+  steerRampTime: 0.12, // s - tempo pra ir de 0 a +-1 no teclado (so fora do drift)
   steerReverseFactor: 2.5, // adimensional - voltar ao centro ou inverter o lado e mais rapido que ir para o lado
   gamepadDeadzone: 0.15, // [0, 1] - zona morta do analogico e dos gatilhos
-  // Botoes do gamepad padrao (Gamepad API, mapeamento "standard"); steer = analogico esquerdo X
+  // indices dos botoes no mapeamento standard da Gamepad API
   gamepad: { steerAxis: 0, throttle: [7, 0], brake: [6, 1], drift: [5, 2], respawn: 3, camera: 4, pause: 9 },
 };
 
 export const TRACK_GEN = {
-  samples: 240, // amostras da pista de TESTE (os testes antigos passam esse numero explicitamente)
+  samples: 240, // amostras da pista de teste
   sampleSpacing: 2.1, // m - espacamento das amostras quando o numero nao e dado (pista final: ~590)
   asphaltY: 0.02, // m - altura do asfalto acima da grama (evita z-fighting)
   grassMargin: 60, // m - quanto o plano de grama passa da caixa da pista
@@ -349,11 +345,11 @@ export const TRACK_GEN = {
   railOffset: 7.5, // m - distancia da linha central ate a face do guard rail
   railHeight: 0.8, // m
   railThickness: 0.1, // m
-  // m - comprimento nominal de 1 tile de UV (v = 1) ao longo do tracado; o valor real e ajustado
-  // para caber um numero inteiro de tiles na volta (emenda sem salto)
+  // m - tamanho aproximado de 1 tile de UV ao longo da pista. e arredondado pra fechar
+  // um numero inteiro de tiles na volta, assim a emenda nao aparece
   uvTile: { asphalt: 12, curb: 2, rail: 2 },
   grassTile: 8, // m - 1 tile de UV da grama (projecao planar no mundo)
-  // Tunel: malha gerada da spline no trecho [start, end] de TrackData.tunnel (ver track/tunnelMesh.js)
+  // tunel (track/tunnelMesh.js)
   tunnel: {
     wallOffset: 8.4, // m - linha central ate a face interna da parede (o rail fica na frente, a 7,5 m)
     height: 5.2, // m - altura do teto (face de baixo)
@@ -371,14 +367,14 @@ export const TRACK_GEN = {
   },
 };
 
-// Dados gerados da spline para corrida e IA (track/trackLayout.js)
+// waypoints, checkpoints e respawns (track/trackLayout.js)
 export const TRACK_LAYOUT = {
   waypointCount: 160, // waypoints igualmente espacados (linha de corrida da IA)
   checkpointCount: 16, // checkpoints igualmente espacados; o 0 e a linha de chegada (s = 0)
   respawnSpacing: 20, // m - distancia entre pontos de respawn ao longo da linha central
 };
 
-// Cenario procedural (track/scenery.js), posicoes com o RNG de core/rng.js
+// cenario (arvores, placas, cones, arquibancada)
 export const SCENERY = {
   seed: 20261118, // seed do posicionamento (mesma seed = mesmo cenario)
   trees: 260, // numero de arvores
@@ -400,8 +396,8 @@ export const SCENERY = {
   },
 };
 
-// Modo debug de texturas/luz (so render, ver docs/TEXTURES.md). Teclas por event.code
-// (posicao fisica: Backquote = tecla a esquerda do 1, no ABNT2 e a do apostrofo).
+// modo debug de textura/luz (docs/TEXTURES.md)
+// Backquote e a tecla do lado do 1 (no ABNT2 e a do apostrofo)
 export const DEBUG_VIEW = {
   enabledByDefault: false, // tambem liga com ?debug na URL
   keys: {
@@ -412,13 +408,13 @@ export const DEBUG_VIEW = {
     hemiLight: 'Digit1', // liga/desliga a luz hemisferica
     sunLight: 'Digit2', // liga/desliga o sol (e a sombra)
     uvLayouts: 'KeyU', // painel com os layouts UV (baixar PNG)
-    inspect: 'KeyI', // camera de inspecao (orbita); a tecla C agora troca a camera 1a/3a pessoa do jogo
+    inspect: 'KeyI', // camera de inspecao (orbita)
     nextTarget: 'KeyV', // proximo alvo da inspecao
     hud: 'KeyH', // esconde o painel de teclas (screenshots)
   },
 };
 
-// Grid 2 x 2 escalonado atras da linha de chegada. Slot 0 = pole (direita, mais a frente).
+// grid de largada 2x2. slot 0 e a pole (direita, na frente)
 export const GRID = {
   lateralOffset: 2.5, // m - distancia de cada kart ao centro da pista no grid
   firstRow: 8, // m - distancia da pole ate a linha de chegada

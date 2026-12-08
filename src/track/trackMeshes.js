@@ -1,11 +1,11 @@
-// Malhas da pista geradas a partir das amostras da spline (regra 5): asfalto, zebras, guard rails
-// e grama. Os UVs tambem saem daqui, nunca sao editados a mao (ver docs/TRACK.md).
+// Gera as malhas da pista a partir das amostras da spline: asfalto, zebras, guard rails e grama.
+// Os UVs tambem sao calculados aqui (explicacao em docs/TRACK.md).
 import { BufferAttribute, BufferGeometry, Group, Mesh, PlaneGeometry } from 'three';
 import { TRACK_GEN } from '../config/tuning.js';
 
 /**
- Comprimento de arco acumulado da linha deslocada `offset` metros para a esquerda da central.
- Tem count + 1 entradas: a ultima e a linha de fechamento (= comprimento total dessa linha).
+ Distancia acumulada ao longo de uma linha paralela ao centro, `offset` metros pra esquerda.
+ Tem count + 1 posicoes, a ultima e o comprimento total (fechando a volta).
  @param {import('./trackGeometry.js').TrackSamples} samples
  @param {number} offset (m, + = esquerda)
  @returns {Float64Array}
@@ -24,8 +24,8 @@ export function offsetArcLength(samples, offset) {
 }
 
 /**
- Tile ajustado para caber um numero inteiro de vezes na volta: assim a linha de fechamento
- tem v inteiro e emenda com v = 0 sem salto.
+ Arredonda o tamanho do tile pra caber um numero inteiro de vezes na volta.
+ Assim o v no final da volta e inteiro e a textura nao da salto na emenda.
  @param {number} total comprimento da volta (m)
  @param {number} nominal tile desejado (m)
  */
@@ -34,8 +34,8 @@ export function fitTileLength(total, nominal) {
 }
 
 /**
- Acumula faixas (strips) numa geometria so. Cada faixa tem `rows` linhas (count + 1, com a de
- fechamento) e `k` vertices por linha; os triangulos sao orientados pela normal pedida.
+ Junta varias faixas (strips) numa geometria so. Cada faixa tem `rows` linhas com `across`
+ vertices cada, e os triangulos sao virados conforme a normal passada.
  */
 export function createStripBuilder() {
   const positions = [];
@@ -62,7 +62,7 @@ export function createStripBuilder() {
         uvs.push(u(k), v(r));
       }
     }
-    // Ordem (r,k) (r,k+1) (r+1,k): confere com a normal no 1o quad e inverte se preciso
+    // testa a ordem dos vertices no primeiro quad contra a normal e inverte se estiver ao contrario
     const at = (r, k) => (first + r * across + k) * 3;
     const a = at(0, 0), b = at(0, 1), c = at(1, 0);
     const ab = [0, 1, 2].map((j) => positions[b + j] - positions[a + j]);
@@ -95,8 +95,8 @@ export function createStripBuilder() {
 }
 
 /**
- Faixa horizontal entre os deslocamentos `left` e `right` (m, + = esquerda), com `columns` colunas.
- u = 0 na borda esquerda e 1 na direita; v = arco da linha media da faixa / tile ajustado.
+ Faixa plana entre `left` e `right` (m, + = esquerda), dividida em `columns` colunas.
+ u vai de 0 (esquerda) a 1 (direita) e v segue o comprimento da linha do meio da faixa.
  */
 function addFlatBand(builder, samples, left, right, columns, tileNominal) {
   const { count, px, pz, lx, lz } = samples;
@@ -121,8 +121,7 @@ function addFlatBand(builder, samples, left, right, columns, tileNominal) {
 }
 
 /**
- Asfalto: (count + 1) linhas de (asphaltColumns + 1) vertices; a ultima linha repete a primeira
- com v = numero inteiro de tiles (emenda continua).
+ Asfalto. A ultima linha de vertices repete a primeira, mas com v inteiro, pra emenda ficar certa.
  @param {import('./trackGeometry.js').TrackSamples} samples
  @returns {BufferGeometry}
  */
@@ -134,8 +133,7 @@ export function createAsphaltGeometry(samples) {
 }
 
 /**
- Zebras: uma faixa de curbWidth colada em cada borda do asfalto, com o mesmo esquema de UV
- (v pelo arco da linha media de cada zebra).
+ Zebras: uma faixa fina de cada lado do asfalto, com UV igual ao do asfalto.
  @param {import('./trackGeometry.js').TrackSamples} samples
  */
 export function createCurbGeometry(samples) {
@@ -148,9 +146,9 @@ export function createCurbGeometry(samples) {
 }
 
 /**
- Guard rails: em cada lado, uma fita com 3 faces (frente virada para a pista, topo, tras).
- u = comprimento no perfil / perimetro (frente sobe de 0, topo, tras desce ate 1);
- v = arco da linha media do rail / tile ajustado. Faces separadas = arestas vivas na luz.
+ Guard rails dos dois lados. Cada um tem 3 faces: frente (pra pista), topo e tras.
+ O u da a volta no perfil (de 0 na base da frente ate 1 na base de tras) e o v segue a pista.
+ As faces nao compartilham vertices pra aresta ficar marcada na iluminacao.
  @param {import('./trackGeometry.js').TrackSamples} samples
  */
 export function createRailGeometry(samples) {
@@ -165,7 +163,7 @@ export function createRailGeometry(samples) {
     const s = offsetArcLength(samples, (near + far) / 2);
     const tile = fitTileLength(s[count], TRACK_GEN.uvTile.rail);
     const v = (r) => s[r] / tile;
-    // [deslocamento, altura] dos 2 vertices de cada face, normal lateral (-1 = para a pista) e u
+    // pra cada face: [deslocamento, altura] dos 2 vertices, lado da normal (-1 = pra pista) e u
     const faces = [
       { a: [near, 0], b: [near, h], lateral: -side, up: 0, u0: 0, u1: h / perimeter },
       { a: [near, h], b: [far, h], lateral: 0, up: 1, u0: h / perimeter, u1: (h + t) / perimeter },
@@ -194,8 +192,8 @@ export function createRailGeometry(samples) {
 }
 
 /**
- Plano de grama cobrindo a caixa da pista + margem. UV planar no mundo (u = x / tile,
- v = -z / tile): num plano isso e exato, sem distorcao.
+ Plano de grama embaixo da pista toda (com uma margem). O UV e so a posicao no mundo / tile,
+ como e plano nao distorce.
  @param {import('./trackGeometry.js').TrackSamples} samples
  */
 

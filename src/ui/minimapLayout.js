@@ -1,5 +1,5 @@
-// Transformacao pista -> mini-mapa (so a matematica, sem DOM: testada). Vista de cima com +Z para cima e
-// +X para a ESQUERDA, como o jogador ve a pista no 3D (a esquerda de quem anda em +Z e +X).
+// Contas pra converter posicao no mundo -> pixel do mini-mapa. Vista de cima, com +Z pra cima e +X pra
+// esquerda (igual o jogador ve no 3D).
 
 /**
  * @param {ArrayLike<number>} xs
@@ -18,14 +18,14 @@ export function createMinimapLayout(xs, zs, size, padding = 10) {
   const w = x1 - x0 || 1;
   const h = z1 - z0 || 1;
   const scale = (size - 2 * padding) / Math.max(w, h);
-  // centraliza o lado menor
+  // centraliza no eixo menor
   const offX = (size - w * scale) / 2;
   const offY = (size - h * scale) / 2;
   return {
     scale,
-    /** mundo x -> px (espelhado: +X = esquerda) */
+    // x do mundo -> px (espelhado)
     toX: (x) => size - offX - (x - x0) * scale,
-    /** mundo z -> px (+Z = para cima) */
+    // z do mundo -> px (+Z pra cima)
     toY: (z) => size - offY - (z - z0) * scale,
   };
 }

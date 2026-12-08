@@ -1,31 +1,27 @@
-// Pontuacao da corrida, um placar por kart (a UI mostra o do jogador). Regras (docs/SCORING.md):
-//  - DRIFT: enquanto derrapa acumula `driftRate * |deriva| * velocidade * DT`. Ao terminar o drift o total
-//    vira pontos. Se terminou COM miniturbo (boost disparado) e sem bater, os pontos valem x combo e o
-//    combo sobe 1 (ate maxCombo); terminou de outro jeito (frenou, saiu do asfalto, soltou sem carga):
-//    vale x1 e o combo nao muda.
-//  - BATIDA (rail ou kart): zera o combo e o drift em andamento e custa pontos (com cooldown).
-//  - FORA DO ASFALTO: custa pontos por segundo.
-//  - No FIM: pontos pela posicao final + bonus da volta mais rapida da corrida.
-// So le o estado fisico (regra 3). Sem alocar por passo (so ao gerar um evento).
+// Pontuacao (cada kart tem a sua, mas so a do jogador aparece). Detalhes em docs/SCORING.md:
+//  - drift: durante o drift vai somando driftRate * |deriva| * velocidade * DT. Quando acaba vira ponto.
+//    Se acabou com miniturbo e sem bater, multiplica pelo combo e o combo sobe; senao vale x1.
+//  - batida: zera o combo e o drift atual e tira pontos.
+//  - fora do asfalto: perde pontos por segundo.
+//  - no final: pontos pela posicao e bonus pra volta mais rapida.
 import { DT, SCORE } from '../config/tuning.js';
 
 /**
  * @typedef {object} Score
  * @property {number} driftPoints pontos de drift ja somados (inteiro)
- * @property {number} pending pontos do drift em andamento (ainda nao somados)
+ * @property {number} pending pontos do drift atual (ainda nao somados)
  * @property {number} combo multiplicador atual (1..maxCombo)
  * @property {number} bestCombo maior combo da corrida
- * @property {number} drifts drifts concluidos que viraram pontos
- * @property {number} turbos drifts concluidos com miniturbo
- * @property {number} wallHits batidas no rail que custaram pontos
- * @property {number} kartHits batidas em kart que custaram pontos
+ * @property {number} drifts quantos drifts deram ponto
+ * @property {number} turbos quantos drifts terminaram com miniturbo
+ * @property {number} wallHits batidas no rail
+ * @property {number} kartHits batidas em outro kart
  * @property {number} collisionPenalty pontos perdidos em batidas
  * @property {number} offTrackTime segundos fora do asfalto
- * @property {number} offTrackPenalty pontos perdidos fora do asfalto (real)
- * @property {number} cooldown s restantes ate a proxima batida poder custar pontos
+ * @property {number} offTrackPenalty pontos perdidos fora do asfalto
+ * @property {number} cooldown tempo ate a proxima batida poder tirar pontos (s)
  * @property {Array<{ type: string, points: number, multiplier?: number, level?: number, well?: boolean, kind?: string }>} events
- *   eventos do ultimo update(): { type: 'drift', points, multiplier, level, well } (popup "+120 DRIFT x3"),
- *   { type: 'penalty', kind: 'wall' | 'kart', points }, { type: 'combo-lost' }
+ *   o que aconteceu no ultimo update() (usado pros popups tipo "+120 DRIFT x3")
  */
 
 /** @returns {Score} */
@@ -52,7 +48,7 @@ export function resetScore(sc) {
 }
 
 /**
- * Um passo de pontuacao, depois da fisica e das colisoes do mesmo passo.
+ * Atualiza a pontuacao (roda depois da fisica).
  * @param {Score} sc
  * @param {import('../physics/kartState.js').KartState} state so leitura
  */
@@ -60,7 +56,7 @@ export function updateScore(sc, state) {
   sc.events.length = 0;
   if (sc.cooldown > 0) sc.cooldown -= DT;
 
-  // Batida: zera combo e drift em andamento; a multa respeita o cooldown (uma raspada = uma multa)
+  // batida: zera o combo e o drift. o cooldown evita multar varias vezes numa raspada so
   if (state.hitWall || state.hitKart) {
     if (sc.combo > 1 || sc.pending > 0) sc.events.push({ type: 'combo-lost', points: 0 });
     sc.combo = 1;
@@ -82,21 +78,21 @@ export function updateScore(sc, state) {
   }
 
   if (state.drifting) {
-    // deriva = angulo entre o nariz e a velocidade (escalares, sem alocar)
+    // deriva = angulo entre a frente e a velocidade
     const sinH = Math.sin(state.heading);
     const cosH = Math.cos(state.heading);
     const vF = state.velocity.x * sinH + state.velocity.z * cosH;
     const vL = state.velocity.x * cosH - state.velocity.z * sinH;
     if (vF > 0) sc.pending += SCORE.driftRate * Math.abs(Math.atan2(vL, vF)) * Math.hypot(vF, vL) * DT;
   } else if (!state.driftEnded) {
-    sc.pending = 0; // o drift acabou sem passar pelo fim normal (respawn): perde o que faltava somar
+    sc.pending = 0; // drift acabou de um jeito estranho (respawn), perde os pontos
   }
 
   if (state.driftEnded) {
     const base = sc.pending;
     sc.pending = 0;
     if (base >= SCORE.minDriftPoints) {
-      const well = state.boostStarted > 0; // terminou com miniturbo (e a batida ja zerou o pending antes)
+      const well = state.boostStarted > 0; // terminou com miniturbo
       const multiplier = well ? sc.combo : 1;
       const points = Math.round(base * multiplier);
       sc.driftPoints += points;
@@ -112,7 +108,7 @@ export function updateScore(sc, state) {
 }
 
 /**
- * Detalhamento final de um kart.
+ * Pontuacao final detalhada de um kart.
  * @param {Score} sc
  * @param {number} position posicao final (1..n)
  * @param {boolean} fastestLap fez a volta mais rapida da corrida
@@ -140,7 +136,7 @@ export function finalizeScore(sc, position, fastestLap) {
   };
 }
 
-/** Pontuacao ao vivo (HUD): drift ja somado menos as multas; posicao e bonus so entram no fim. */
+// pontuacao que aparece no HUD (posicao e bonus so entram no fim)
 export function liveScore(sc) {
   return Math.max(0, sc.driftPoints - sc.collisionPenalty - Math.round(sc.offTrackPenalty));
 }

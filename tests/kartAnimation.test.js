@@ -9,7 +9,7 @@ import { createKartState } from '../src/physics/kartState.js';
 const asphalt = { surfaceAt: (_x, _z, _h, out) => Object.assign(out, { onAsphalt: true, index: 0 }) };
 const DT_RENDER = 1 / 60;
 
-/** Modelo minimo com os nos que a animacao usa (o real precisa de DOM para as texturas). */
+// modelo simplificado so com os nos que a animacao usa (o de verdade precisa de DOM)
 function fakeModel(type = 'sport') {
   const nodes = {};
   for (const name of ['root', 'chassis', 'head', 'steeringWheel', 'armL', 'armR', 'steerFL', 'steerFR', 'wheelFL', 'wheelFR', 'wheelRL', 'wheelRR']) {
@@ -32,11 +32,11 @@ function drive(steer, drift, n) {
   return s;
 }
 
-/** Copia so os campos simples + vetores, para conferir que a animacao nao escreve no estado. */
+// copia o estado pra conferir depois que a animacao nao mexeu nele
 const snapshot = (s) => JSON.stringify(s);
 
 describe('rodas no drift', () => {
-  it('fora do drift: rodas da frente = esterco fisico e as 4 rodas giram igual (como antes)', () => {
+  it('fora do drift: rodas da frente = direcao fisica e as 4 rodas giram igual', () => {
     const s = drive(1, false, 60);
     const m = fakeModel();
     updateKartVisual(m, s, 1, DT_RENDER);
@@ -46,15 +46,15 @@ describe('rodas no drift', () => {
     expect(m.anim.rearSpin).toBe(m.anim.frontSpin);
   });
 
-  it.each([[1, 'direita'], [-1, 'esquerda']])('drift para a %s: contra-esterco (rodas para fora da curva)', (steer) => {
+  it.each([[1, 'direita'], [-1, 'esquerda']])('drift para a %s: contra-direcao (rodas para fora da curva)', (steer) => {
     const s = drive(steer, true, 90);
     expect(s.drifting).toBe(true);
     const m = fakeModel();
     updateKartVisual(m, s, 1, DT_RENDER);
     const wheels = m.nodes.steerFL.rotation.y;
-    // fisica esterça para dentro (sinal oposto a steer: steer +1 = yaw negativo)...
+    // a fisica vira pra dentro da curva...
     expect(Math.sign(s.steerAngle)).toBe(-steer);
-    // ...o visual aponta para o outro lado, para onde o kart esta indo
+    // ...e as rodas na tela apontam pro outro lado, pra onde o kart vai
     expect(Math.sign(wheels)).toBe(steer);
     expect(Math.abs(wheels)).toBeLessThanOrEqual(STEERING.maxSteer + 1e-12);
     expect(m.nodes.steerFR.rotation.y).toBe(wheels);
@@ -66,7 +66,7 @@ describe('rodas no drift', () => {
     expect(visualSteerAngle(-0.1, Math.cos(slip), Math.sin(slip), 1)).toBeCloseTo(slip, 12);
   });
 
-  it('transicao suave: driftAmount mistura esterco fisico e contra-esterco', () => {
+  it('transicao suave: driftAmount mistura direcao fisica e contra-direcao', () => {
     const slip = 0.3;
     const vF = Math.cos(slip), vL = Math.sin(slip);
     expect(visualSteerAngle(-0.1, vF, vL, 0)).toBe(-0.1);
@@ -83,7 +83,7 @@ describe('rodas no drift', () => {
     expect(m.anim.frontSpin).toBeGreaterThan((s.forwardSpeed / m.wheelRadius) * DT_RENDER);
   });
 
-  it('a animacao so le o estado fisico (regra 3)', () => {
+  it('a animacao so le o estado fisico', () => {
     const s = drive(1, true, 90);
     const before = snapshot(s);
     const m = fakeModel();
@@ -94,7 +94,7 @@ describe('rodas no drift', () => {
 
 
 // ---------------------------------------------------------------- chassi, volante, bracos e cabeca
-/** Roda n frames de render com o estado fixo (os filtros convergem). */
+// roda n frames com o estado parado (pros filtros estabilizarem)
 function settle(model, state, n = 120, ft = DT) {
   for (let i = 0; i < n; i++) updateKartVisual(model, state, 1, ft);
 }
@@ -168,15 +168,15 @@ describe('chassi: roll e pitch', () => {
   });
 });
 
-describe('volante e bracos seguem o esterco visual', () => {
-  it('o volante gira com o esterco visual das rodas da frente (relacao steeringRatio)', () => {
+describe('volante e bracos seguem a direcao visual', () => {
+  it('o volante gira com a direcao visual das rodas da frente (relacao steeringRatio)', () => {
     const s = drive(1, false, 60);
     const m = fakeModel();
     updateKartVisual(m, s, 1, DT);
     expect(m.nodes.steeringWheel.rotation.z).toBeCloseTo(-m.nodes.steerFL.rotation.y * KART_ANIM.steeringRatio, 9);
   });
 
-  it('no drift o volante faz o contra-esterco, junto com as rodas (mesmo sinal das rodas)', () => {
+  it('no drift o volante faz a contra-direcao, junto com as rodas (mesmo sinal das rodas)', () => {
     const s = drive(1, true, 90);
     const m = fakeModel();
     updateKartVisual(m, s, 1, DT);
@@ -241,7 +241,7 @@ describe('cabeca olha para onde o kart realmente vai', () => {
   });
 });
 
-describe('regra 3: a animacao do corpo so le o estado fisico', () => {
+describe('a animacao do corpo so le o estado fisico', () => {
   it('nada do KartState muda (roll, pitch, volante, bracos, cabeca)', () => {
     const s = drive(1, true, 90);
     const before = snapshot(s);

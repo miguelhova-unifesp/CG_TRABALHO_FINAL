@@ -1,10 +1,10 @@
-// Dados de corrida gerados da spline (regra 5): waypoints da IA, checkpoints, pontos de respawn,
-// grid de largada e trecho do tunel. Sem malha, sem cena: usado pela simulacao e pelos testes.
+// Gera a partir da spline o que a corrida precisa: waypoints da IA, checkpoints, respawns, grid e
+// o trecho do tunel. Nao tem nada de malha aqui, so dados.
 import { GRID, TRACK_LAYOUT } from '../config/tuning.js';
 import { sampleIndexAt, samplePose, wrapArc } from './trackGeometry.js';
 
 /**
- * Pontos igualmente espacados em arco, em arrays planos.
+ * Pontos com espacamento igual ao longo da pista.
  * @typedef {object} ArcPoints
  * @property {number} count
  * @property {Float64Array} s arco (m)
@@ -18,7 +18,7 @@ import { sampleIndexAt, samplePose, wrapArc } from './trackGeometry.js';
  * @property {number} length comprimento da volta (m)
  * @property {number} width largura do asfalto (m)
  * @property {ArcPoints & { curvature: Float64Array }} waypoints linha central, TRACK_LAYOUT.waypointCount
- *   pontos; curvature com sinal (1/m, + = esquerda) - a IA usa para a velocidade-alvo
+ *   pontos; curvature com sinal (1/m, + = esquerda), usada pela IA
  * @property {Float64Array} checkpoints arco de cada checkpoint (m), em ordem; [0] = 0 = linha de chegada
  * @property {ArcPoints} respawns pontos de respawn na linha central, a cada TRACK_LAYOUT.respawnSpacing m
  * @property {Array<{ x: number, z: number, heading: number, s: number }>} grid 4 vagas; [0] = pole
@@ -26,7 +26,7 @@ import { sampleIndexAt, samplePose, wrapArc } from './trackGeometry.js';
  *   indices das amostras cobertas pelo tunel
  */
 
-/** n pontos com espacamento length / n a partir de s = 0. */
+// n pontos igualmente espacados comecando em s = 0
 function arcPoints(samples, n) {
   const pts = {
     count: n,
@@ -48,8 +48,8 @@ function arcPoints(samples, n) {
 }
 
 /**
- * Vaga do grid: fileiras de 2 atras da linha (s < 0). Slot par = direita, impar = esquerda
- * (+X local = esquerda), e o da esquerda fica GRID.stagger mais atras (grid escalonado).
+ * Posicao no grid. Duas fileiras atras da linha; slot par fica na direita e impar na esquerda,
+ * e o da esquerda fica um pouco mais atras (GRID.stagger).
  * @param {import('./trackGeometry.js').TrackSamples} samples
  * @param {number} slot 0 = pole
  */
@@ -73,7 +73,7 @@ export function createTrackLayout(samples, data) {
   const waypoints = arcPoints(samples, TRACK_LAYOUT.waypointCount);
   const curvature = new Float64Array(waypoints.count);
   for (let k = 0; k < waypoints.count; k++) {
-    // curvatura da amostra mais proxima (amostras a ~2 m, waypoints a ~7,7 m)
+    // pega a curvatura da amostra mais perto do waypoint
     const i = sampleIndexAt(samples, waypoints.s[k]);
     const n = (i + 1) % samples.count;
     const nearer = waypoints.s[k] - samples.dist[i] < (n === 0 ? L : samples.dist[n]) - waypoints.s[k] ? i : n;

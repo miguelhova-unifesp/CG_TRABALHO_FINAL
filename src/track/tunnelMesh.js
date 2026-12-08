@@ -1,35 +1,34 @@
-// Tunel gerado da spline (regra 5) no trecho [start, end] de TrackData.tunnel: paredes + teto de
-// concreto, luminarias emissivas no teto e algumas PointLights. Mesmo esquema de UV das outras faixas:
-// v = arco da linha media da face / tile; u = metros no perfil / tile (ver docs/TRACK.md).
+// Tunel: paredes e teto de concreto seguindo a spline no trecho [start, end], luminarias no teto
+// e algumas PointLights. O UV segue a mesma ideia do resto da pista (v ao longo da pista, u no perfil).
 import { BoxGeometry, Euler, Group, InstancedMesh, Matrix4, Mesh, MeshStandardMaterial, PointLight, Quaternion, Vector3 } from 'three';
 import { TRACK_GEN } from '../config/tuning.js';
 import { samplePose } from './trackGeometry.js';
 import { createStripBuilder, offsetArcLength } from './trackMeshes.js';
 
-const LAMP_SIZE = [1.6, 0.12, 0.45]; // m - luminaria (largura na pista, altura, comprimento)
+const LAMP_SIZE = [1.6, 0.12, 0.45]; // m - largura, altura e comprimento da luminaria
 const LAMP_COLOR = 0xfff1d0;
-const LIGHT_DROP = 0.8; // m - PointLight um pouco abaixo do teto
+const LIGHT_DROP = 0.8; // m - quanto a luz fica abaixo do teto
 
 /**
- Perfil do tunel (secao transversal): [deslocamento lateral d (+ = esquerda), altura y] dos 2
- vertices de cada face e a normal (lateral em multiplos do vetor esquerda, up em Y).
+ Corte transversal do tunel. Pra cada face: os 2 vertices como [deslocamento, altura]
+ e a direcao da normal (lateral = no sentido do vetor esquerda, up = em Y).
  */
 function tunnelFaces() {
   const { wallOffset: W, height: H, thickness: T } = TRACK_GEN.tunnel;
   return [
-    { a: [W, 0], b: [W, H], lateral: -1, up: 0 }, // parede interna esquerda (virada para a pista)
-    { a: [-W, 0], b: [-W, H], lateral: 1, up: 0 }, // parede interna direita
-    { a: [W, H], b: [-W, H], lateral: 0, up: -1 }, // teto, face de baixo
-    { a: [W + T, 0], b: [W + T, H + T], lateral: 1, up: 0 }, // parede externa esquerda
-    { a: [-W - T, 0], b: [-W - T, H + T], lateral: -1, up: 0 }, // parede externa direita
-    { a: [W + T, H + T], b: [-W - T, H + T], lateral: 0, up: 1 }, // cobertura
+    { a: [W, 0], b: [W, H], lateral: -1, up: 0 }, // parede de dentro, esquerda
+    { a: [-W, 0], b: [-W, H], lateral: 1, up: 0 }, // parede de dentro, direita
+    { a: [W, H], b: [-W, H], lateral: 0, up: -1 }, // teto (por baixo)
+    { a: [W + T, 0], b: [W + T, H + T], lateral: 1, up: 0 }, // parede de fora, esquerda
+    { a: [-W - T, 0], b: [-W - T, H + T], lateral: -1, up: 0 }, // parede de fora, direita
+    { a: [W + T, H + T], b: [-W - T, H + T], lateral: 0, up: 1 }, // teto (por cima)
   ];
 }
 
 /**
  * @param {import('./trackGeometry.js').TrackSamples} samples
- * @param {{ first: number, last: number }} range indices das amostras cobertas (first < last, sem
- *   passar pela emenda da volta)
+ * @param {{ first: number, last: number }} range amostras cobertas (first < last, o tunel
+ *   nao pode passar pela linha de chegada)
  * @returns {import('three').BufferGeometry}
  */
 export function createTunnelGeometry(samples, { first, last }) {
@@ -39,7 +38,7 @@ export function createTunnelGeometry(samples, { first, last }) {
   const builder = createStripBuilder();
 
   for (const f of tunnelFaces()) {
-    // arco da linha media desta face (paredes: o proprio deslocamento; teto: a linha central)
+    // comprimento usado no v: nas paredes usa a propria linha, no teto usa o centro
     const s = offsetArcLength(samples, (f.a[0] + f.b[0]) / 2);
     const width = Math.hypot(f.b[0] - f.a[0], f.b[1] - f.a[1]);
     builder.addStrip(
@@ -60,7 +59,7 @@ export function createTunnelGeometry(samples, { first, last }) {
     );
   }
 
-  // Portais: em cada ponta, 2 pilares e a viga do teto, virados para fora do tunel
+  // entradas do tunel: 2 pilares e uma viga em cada ponta
   const caps = [
     [W, W + T, 0, H + T],
     [-W - T, -W, 0, H + T],
@@ -89,7 +88,7 @@ export function createTunnelGeometry(samples, { first, last }) {
 }
 
 /**
- * Arcos (m) das luminarias e das PointLights dentro do tunel.
+ * Posicoes (em s) das luminarias e das luzes dentro do tunel.
  * @param {{ start: number, end: number }} range
  */
 export function tunnelLightArcs({ start, end }) {
@@ -102,9 +101,9 @@ export function tunnelLightArcs({ start, end }) {
 }
 
 /**
- * Iluminacao coerente: o teto e as paredes projetam a sombra do sol (o interior fica so com a luz
- * hemisferica), as luminarias sao emissivas (brilham sem custo de luz) e poucas PointLights sem
- * sombra, com alcance curto, iluminam o asfalto e os karts la dentro.
+ * Monta o tunel. Paredes e teto fazem sombra (entao dentro fica mais escuro), as luminarias sao so
+ * emissivas e umas poucas PointLights sem sombra clareiam o asfalto e os karts.
+ * Nao da pra por uma luz por luminaria senao pesa demais.
  * @param {import('./trackGeometry.js').TrackSamples} samples
  * @param {NonNullable<import('./trackLayout.js').TrackLayout['tunnel']>} range
  * @param {{ concrete: import('three').Material }} materials

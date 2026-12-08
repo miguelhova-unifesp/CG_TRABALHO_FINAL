@@ -1,12 +1,12 @@
-// Recorde pessoal (melhor tempo de corrida, melhor volta e melhor pontuacao) no localStorage. Tudo com
-// try/catch: modo privado, armazenamento cheio ou bloqueado, JSON corrompido ou valores estranhos nunca
-// quebram o jogo (cai para "sem recorde"). O armazenamento e injetavel para os testes.
+// Recordes (melhor tempo, melhor volta e maior pontuacao) salvos no localStorage.
+// Tem try/catch em tudo porque o localStorage pode estar bloqueado, cheio ou com lixo, e isso nao
+// pode quebrar o jogo. O storage pode ser passado de fora pros testes.
 
 const KEY = 'kartRacing3d.records.v1';
 
 /**
  * @typedef {object} Records
- * @property {number | null} bestTime melhor tempo de corrida (s) - so corridas em que o jogador terminou
+ * @property {number | null} bestTime melhor tempo de corrida (s)
  * @property {number | null} bestLap melhor volta (s)
  * @property {number | null} bestScore melhor pontuacao total
  */
@@ -14,7 +14,7 @@ const KEY = 'kartRacing3d.records.v1';
 const empty = () => ({ bestTime: null, bestLap: null, bestScore: null });
 const valid = (v) => (typeof v === 'number' && Number.isFinite(v) && v > 0 ? v : null);
 
-/** localStorage do navegador, ou null se nao existe/esta bloqueado (so acessar a propriedade pode lancar). */
+// pega o localStorage, ou null se nao tiver (so de acessar ja pode dar erro em alguns navegadores)
 export function browserStorage() {
   try {
     return typeof window !== 'undefined' && window.localStorage ? window.localStorage : null;
@@ -45,20 +45,20 @@ export function createRecords(storage = browserStorage()) {
       storage?.setItem(KEY, JSON.stringify(data));
       return storage != null;
     } catch {
-      return false; // sem persistencia: continua valendo na sessao
+      return false; // nao salvou, mas vale enquanto o jogo estiver aberto
     }
   }
   data = load();
 
   return {
-    /** @returns {Records} copia dos recordes atuais */
+    /** @returns {Records} copia dos recordes */
     get() {
       return { ...data };
     },
     /**
-     * Registra o resultado de uma corrida e devolve o que virou recorde.
+     * Salva o resultado de uma corrida e diz o que foi recorde.
      * @param {{ time: number | null, bestLap: number | null, score: number }} result
-     *   time/bestLap = null quando o jogador nao terminou (tempo estimado nao vale como recorde)
+     *   time/bestLap = null se o jogador nao terminou
      */
     submit({ time, bestLap, score }) {
       const before = data;
@@ -84,7 +84,7 @@ export function createRecords(storage = browserStorage()) {
       else out.saved = true;
       return { ...out, records: { ...data } };
     },
-    /** Apaga os recordes (so nesta sessao e no armazenamento, se der). */
+    // apaga os recordes
     clear() {
       data = empty();
       save();

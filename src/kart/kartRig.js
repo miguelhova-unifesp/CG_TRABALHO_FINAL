@@ -1,13 +1,13 @@
-// Geometria do volante e dos bracos do piloto: so a matematica (sem three, sem DOM), para a animacao e para os
-// testes. Tudo no espaco do chassi (X = esquerda, Y = cima, Z = frente). O volante e um disco inclinado
-// (`tilt`, topo para longe do piloto) que gira em torno do proprio eixo; as maos ficam no aro ("10 e 2").
+// Contas do volante e dos bracos do piloto (sem three, da pra testar direto).
+// Tudo nas coordenadas do chassi (X = esquerda, Y = cima, Z = frente).
+// O volante e um disco inclinado que gira no proprio eixo, com as maos na posicao "10 e 2".
 import { KART_RIG } from '../config/tuning.js';
 import { KART_SHAPES } from './kartShapes.js';
 
 /**
  * @typedef {object} KartRig
  * @property {{ x: number, y: number, z: number }} hub centro do volante
- * @property {{ x: number, y: number, z: number }} shoulder ombro ESQUERDO (o direito e o espelho em x)
+ * @property {{ x: number, y: number, z: number }} shoulder ombro esquerdo (o direito e espelhado)
  * @property {number} tilt
  * @property {number} rimRadius
  * @property {number} handAngle
@@ -29,10 +29,10 @@ export function createRig(type) {
 }
 
 /**
- * Posicao da mao no aro, no espaco do chassi.
+ * Onde fica a mao no volante.
  * @param {KartRig} rig
  * @param {1 | -1} side +1 = mao esquerda (+X), -1 = direita
- * @param {number} spin giro do volante (rad) em torno do eixo dele; positivo gira a favor do +Z local do volante
+ * @param {number} spin quanto o volante girou (rad)
  * @param {{ x: number, y: number, z: number }} out
  */
 export function handPosition(rig, side, spin, out) {
@@ -40,16 +40,16 @@ export function handPosition(rig, side, spin, out) {
   const ly = rig.rimRadius * Math.sin(rig.handAngle);
   const c = Math.cos(spin);
   const s = Math.sin(spin);
-  const sx = lx * c - ly * s; // no plano do volante, depois do giro
+  const sx = lx * c - ly * s; // gira no plano do volante
   const sy = lx * s + ly * c;
   out.x = rig.hub.x + sx;
-  out.y = rig.hub.y + sy * Math.cos(rig.tilt); // inclinacao em torno de X
+  out.y = rig.hub.y + sy * Math.cos(rig.tilt); // aplica a inclinacao
   out.z = rig.hub.z + sy * Math.sin(rig.tilt);
   return out;
 }
 
 /**
- * Ombro do lado pedido.
+ * Posicao do ombro (esquerdo ou direito).
  * @param {KartRig} rig
  * @param {1 | -1} side
  * @param {{ x: number, y: number, z: number }} out
@@ -62,8 +62,8 @@ export function shoulderPosition(rig, side, out) {
 }
 
 /**
- * Giro do volante (rad) para um angulo visual das rodas da frente (+ = esquerda, convencao de yaw). Virar a
- * esquerda gira o volante no sentido anti-horario VISTO PELO PILOTO, que e o sentido negativo do eixo +Z dele.
+ * Converte o angulo das rodas no giro do volante. Virar pra esquerda gira o volante no sentido
+ * anti-horario visto pelo piloto (que e o negativo do eixo Z do volante).
  * @param {number} visualSteer rad
  * @param {number} ratio KART_ANIM.steeringRatio
  */

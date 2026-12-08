@@ -9,7 +9,7 @@ Todos os numeros ficam em `src/config/tuning.js`. Aqui: o que cada um muda ao jo
 | `gripFactor` (0.3) | kart mais "preso", deriva menor | mais de lado; abaixo de ~0.2 fica dificil de controlar |
 | `steerInner` (0.16 rad) | curva fechada mais fechada com o direcional para dentro | |
 | `steerNeutral` (0.11 rad) | drift solto vira mais | drift solto quase reto |
-| `steerOuter` (0.06 rad) | contra-esterco abre menos a curva | contra-esterco abre mais (perto de 0 = quase reto) |
+| `steerOuter` (0.06 rad) | contra-direcao abre menos a curva | contra-direcao abre mais (perto de 0 = quase reto) |
 | `speedRetention` (0.8) | drift quase nao perde velocidade (1 = nada) | drift freia mais (0 = so a aderencia) |
 | `enterTime` (0.15 s) | entrada mais suave | entrada mais seca |
 | `exitTime` (0.3 s) | saida mais escorregadia | saida mais seca ("tranco") |
@@ -25,7 +25,7 @@ Raio do nariz no drift = `wheelBase / tan(angulo)`: 0.16 rad -> ~13 m, 0.11 -> ~
 |---|---|
 | `driftWheelspin` (0.3) | quanto as rodas de tras giram a mais no drift (0 = rolam normal) |
 
-O contra-esterco das rodas da frente nao tem numero proprio: segue o angulo de deriva, limitado a
+A contra-direcao das rodas da frente nao tem numero proprio: segue o angulo de deriva, limitado a
 `STEERING.maxSteer`.
 
 | parametro (`KART_ANIM`) | efeito |
@@ -141,7 +141,7 @@ nunca), `lineOffset` e `avoidance`. Se a IA estiver facil/dificil demais, mexa p
 
 | parametro | efeito |
 |---|---|
-| `INPUT.steerRampTime` (0.12 s) | tempo do teclado para ir de 0 a +-1 **fora do drift**; menor = mais "digital" (0 = como antes). No drift o esterco continua digital |
+| `INPUT.steerRampTime` (0.12 s) | tempo do teclado para ir de 0 a +-1 **fora do drift**; menor = mais "digital" (0 = como antes). No drift a direcao continua digital |
 | `INPUT.steerReverseFactor` (2.5) | voltar ao centro / inverter o lado e tantas vezes mais rapido que ir para o lado |
 | `INPUT.gamepadDeadzone` (0.15) | zona morta do analogico e dos gatilhos |
 | `FIRST_PERSON.eyeAboveHead`, `lookAhead`, `fov` | posicao do olho no capacete, ponto de mira e campo de visao da 1a pessoa |

@@ -11,7 +11,7 @@ const track = createTrackQuery(buildTrackSamples(TEST_TRACK, TRACK_GEN.samples))
 const asphaltEverywhere = { surfaceAt: (_x, _z, _h, out) => Object.assign(out, { onAsphalt: true, index: 0 }) };
 const grassEverywhere = { surfaceAt: (_x, _z, _h, out) => Object.assign(out, { onAsphalt: false, index: 0 }) };
 
-/** Sequencia de inputs pseudoaleatoria, mas fixa pela seed. */
+// inputs aleatorios, mas sempre os mesmos pra mesma seed
 function scriptedInputs(seed, steps) {
   const rng = createRng(seed);
   const inputs = [];
@@ -91,7 +91,7 @@ describe('comportamento basico', () => {
   });
 });
 
-// --- drift ---
+// drift
 
 const input = (throttle, steer, drift, brake = 0) => ({ throttle, brake, steer, drift });
 
@@ -107,7 +107,7 @@ function steps(state, inp, n, surface = asphaltEverywhere) {
   return state;
 }
 
-/** Angulo de deriva: entre o nariz e o vetor velocidade (rad, valor absoluto). */
+// angulo de deriva (entre a frente e a velocidade), em modulo
 function slip(s) {
   const vL = s.velocity.x * Math.cos(s.heading) - s.velocity.z * Math.sin(s.heading);
   return Math.abs(Math.atan2(vL, s.forwardSpeed));
@@ -135,7 +135,7 @@ describe('drift', () => {
     }
   });
 
-  it('entra com botao + esterco acima da velocidade minima; o lado vem do esterco', () => {
+  it('entra com botao + direcao acima da velocidade minima; o lado vem da direcao', () => {
     const right = steps(atSpeed(), input(1, 1, true), 1);
     expect(right.drifting).toBe(true);
     expect(right.driftDir).toBe(1);
@@ -143,14 +143,14 @@ describe('drift', () => {
     expect(left.driftDir).toBe(-1);
   });
 
-  it('nao entra: sem esterco, devagar, freando ou na grama', () => {
+  it('nao entra: sem direcao, devagar, freando ou na grama', () => {
     expect(steps(atSpeed(), input(1, 0, true), 30).drifting).toBe(false);
     expect(steps(atSpeed('sport', 15), input(1, 1, true), 1).drifting).toBe(false); // ~3 m/s
     expect(steps(atSpeed(), input(1, 1, true, 1), 1).drifting).toBe(false);
     expect(steps(atSpeed('sport', 300, grassEverywhere), input(1, 1, true), 1, grassEverywhere).drifting).toBe(false);
   });
 
-  it('o lado fica travado: contra-esterco so abre a curva, nao inverte', () => {
+  it('o lado fica travado: contra-direcao so abre a curva, nao inverte', () => {
     const s = steps(atSpeed(), input(1, 1, true), 60); // drift para a direita
     const h0 = s.heading;
     steps(s, input(1, -1, true), 120); // direcional todo para a esquerda
@@ -159,7 +159,7 @@ describe('drift', () => {
     expect(s.heading).toBeLessThan(h0); // continua virando para a direita (yaw negativo)
   });
 
-  it('direcional para dentro fecha a curva, contra-esterco abre', () => {
+  it('direcional para dentro fecha a curva, contra-direcao abre', () => {
     const turn = (steer) => {
       const s = steps(atSpeed(), input(1, 1, true), 30);
       const h0 = s.heading;

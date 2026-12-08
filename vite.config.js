@@ -1,12 +1,11 @@
 import { defineConfig } from 'vite';
 
 export default defineConfig({
-  // Caminhos relativos: o build roda em qualquer subpasta
-  // (GitHub Pages, itch.io, ou abrir direto num servidor estático).
+  // caminho relativo pro build funcionar em qualquer pasta (github pages, itch, etc)
   base: './',
 
-  // Arquivos estáticos (texturas, modelos, sons) ficam em /public
-  // e são servidos na raiz: /public/tex/asfalto.png -> 'tex/asfalto.png'
+  // texturas e afins ficam em /public e sao servidos na raiz
+  // ex: /public/tex/asfalto.png -> 'tex/asfalto.png'
   publicDir: 'public',
 
   server: {
@@ -18,18 +17,18 @@ export default defineConfig({
     port: 4173,
   },
 
-  // Permite importar esses formatos direto no código (import url from './x.glb')
+  // deixa importar esses formatos direto no codigo
   assetsInclude: ['**/*.glb', '**/*.gltf', '**/*.hdr', '**/*.ktx2'],
 
   build: {
     outDir: 'dist',
     target: 'es2022',
     sourcemap: true,
-    // Three.js sozinho passa de 500 kB; sobe o limite pra não poluir o log
+    // so o three ja passa de 500 kB, entao subi o limite pra parar o aviso
     chunkSizeWarningLimit: 1000,
     rollupOptions: {
       output: {
-        // Three.js num chunk separado: muda pouco, fica em cache no navegador
+        // three num chunk separado (quase nunca muda, fica no cache)
         manualChunks: {
           three: ['three'],
         },
@@ -37,7 +36,7 @@ export default defineConfig({
     },
   },
 
-  // Vitest: testes de logica rodam em Node, sem navegador
+  // testes rodam no node mesmo, sem browser
   test: {
     environment: 'node',
     include: ['tests/**/*.test.js'],

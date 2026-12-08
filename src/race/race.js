@@ -1,4 +1,4 @@
-// Corrida: maquina de estados do jogo por cima da simulacao (raceSim), voltas, posicoes e classificacao.
+// Estados da corrida (menu, contagem, corrida, resultado...) em cima da raceSim.
 //
 //   menu --start()--> countdown (3, 2, 1) --VAI--> racing --jogador cruza a linha--> finished (bandeirada)
 //        <--toMenu()--                                |                                   |
@@ -6,12 +6,11 @@
 //                                                                       v
 //                                                                    results --restart()--> countdown
 //
-// - Na contagem ninguem se move (inputs travados na simulacao, inclusive os da IA).
-// - `paused` congela tudo (so vale na contagem, corrida e bandeirada).
-// - Depois que o jogador termina, o kart dele passa a ser dirigido por uma IA e os outros seguem ate
-//   terminarem; quem nao terminar em RACE.finishTimeout recebe um tempo ESTIMADO (distancia que falta /
-//   velocidade media) para a classificacao fechar.
-// Tudo em passos de DT (regra 1): o relogio da corrida e um contador de passos.
+// - Durante a contagem ninguem anda (nem a IA).
+// - `paused` congela tudo.
+// - Quando o jogador termina, uma IA assume o kart dele e os outros continuam. Quem nao terminar a
+//   tempo recebe um tempo estimado (distancia que falta / velocidade media).
+// O tempo da corrida e contado em passos de DT.
 import { AI_PROFILES, DT, RACE } from '../config/tuning.js';
 import { createLapTracker, raceDistance, resetLapTracker, resyncLapTracker, updateLapTracker } from './lapTracker.js';
 import { rankKarts } from './ranking.js';
@@ -25,12 +24,12 @@ const STEPS_PER_SECOND = Math.round(1 / DT);
  * @typedef {object} Standing
  * @property {number} kart indice do kart
  * @property {number} position 1..n
- * @property {number} finishTime s de corrida (estimado se `estimated`)
- * @property {boolean} estimated nao terminou: tempo estimado
- * @property {number[]} lapTimes voltas completas (reais)
+ * @property {number} finishTime tempo de prova (s)
+ * @property {boolean} estimated true se nao terminou e o tempo e estimado
+ * @property {number[]} lapTimes tempos das voltas
  * @property {number} bestLap melhor volta (s) ou 0
  * @property {number} respawns
- * @property {ReturnType<typeof finalizeScore>} score pontuacao detalhada (posicao, volta mais rapida, drift, multas)
+ * @property {ReturnType<typeof finalizeScore>} score pontuacao detalhada
  *
  * @typedef {object} RaceResult
  * @property {Standing[]} standings do 1o ao ultimo
@@ -58,24 +57,24 @@ export function createRace({ sim, layout, playerIndex = 0, laps = RACE.laps, aut
   const scores = sim.karts.map(() => createScore());
   const listeners = [];
 
-  /** Estado legivel (HUD, camera, replay). Nada aqui e escrito de fora. */
+  // estado que o HUD, a camera e o replay leem (ninguem de fora escreve aqui)
   const state = {
     /** @type {RacePhase} */
     phase: 'menu',
     paused: false,
-    /** Numero da contagem (3, 2, 1) ou 0 depois do "VAI". */
+    // 3, 2, 1 na contagem e 0 depois
     countdown: 0,
-    /** "VAI" na tela (os primeiros RACE.goDisplay s da corrida). */
+    // se o "VAI" ta na tela
     go: false,
-    /** Segundos desde o "VAI". */
+    // segundos desde a largada
     time: 0,
-    /** Segundos desde que o jogador terminou (0 antes). */
+    // segundos desde que o jogador terminou
     sinceFinish: 0,
     /** @type {RaceResult | null} */
     result: null,
     /**
-     * Eventos do ultimo passo: { type: 'go' | 'lap' | 'finish' | 'drift' | 'penalty' | 'combo-lost', kart, ... }.
-     * Limpo a cada step(); quem renderiza mais devagar que a simulacao assina com race.on().
+     * Eventos do ultimo passo ({ type: 'go' | 'lap' | 'finish' | 'drift' | 'penalty' | 'combo-lost', kart, ... }).
+     * Limpa a cada step(), entao pra nao perder nenhum e melhor usar race.on().
      */
     events: [],
   };
@@ -103,7 +102,7 @@ export function createRace({ sim, layout, playerIndex = 0, laps = RACE.laps, aut
     state.countdown = Math.max(0, Math.ceil((RACE.countdownSeconds * STEPS_PER_SECOND - countdownSteps) / STEPS_PER_SECOND));
   }
 
-  /** Distancia que falta / velocidade media (piso estimatedMinSpeed) para quem nao terminou. */
+  // tempo estimado pra quem nao terminou: distancia que falta / velocidade media
   function estimatedFinish(i) {
     const t = trackers[i];
     const covered = Math.max(0, raceDistance(t));
@@ -157,7 +156,7 @@ export function createRace({ sim, layout, playerIndex = 0, laps = RACE.laps, aut
     const position = trackers.filter((t, j) => t.finished && (t.finishTime < trackers[i].finishTime || (t.finishTime === trackers[i].finishTime && j < i))).length + 1;
     emit({ type: 'finish', kart: i, position, time: trackers[i].finishTime });
     if (i === playerIndex) {
-      // bandeirada: o kart do jogador segue com uma IA (rola sozinho ate o fim) e a classificacao se fecha
+      // bandeirada: a IA assume o kart do jogador
       state.phase = 'finished';
       sim.attachDriver(playerIndex, autopilot);
     }
@@ -174,7 +173,7 @@ export function createRace({ sim, layout, playerIndex = 0, laps = RACE.laps, aut
         continue;
       }
       if (!finishedSeen[i]) {
-        // pontuacao so enquanto o kart esta na corrida (depois da bandeirada ele so rola)
+        // depois da bandeirada nao conta mais ponto
         updateScore(scores[i], k.state);
         for (const ev of scores[i].events) emit({ ...ev, kart: i });
       }
@@ -191,57 +190,57 @@ export function createRace({ sim, layout, playerIndex = 0, laps = RACE.laps, aut
   return {
     state,
     trackers,
-    /** Pontuacao de cada kart (mesmo indice), ao vivo. Ver race/score.js. */
+    // pontuacao de cada kart (mesmo indice)
     scores,
     /**
-     * Assina os eventos da corrida (volta, chegada, drift, multa...). Devolve a funcao que cancela.
+     * Escuta os eventos da corrida. Retorna uma funcao pra parar de escutar.
      * @param {(ev: { type: string, kart?: number }) => void} fn
      */
     on(fn) {
       listeners.push(fn);
       return () => listeners.splice(listeners.indexOf(fn), 1);
     },
-    /** Kart do 1o ao ultimo, em tempo real (indices). */
+    // indices dos karts do 1o ao ultimo
     order,
-    /** positions[kart] = 1..n. */
+    // posicao de cada kart (1..n)
     positions,
     laps,
     playerIndex,
 
-    /** menu -> contagem. */
+    // sai do menu e comeca a contagem
     start() {
       resetAll();
       state.phase = 'countdown';
       updateCountdown();
     },
 
-    /** Reinicia (mesmo carro, mesmas IAs): volta ao grid e comeca a contagem. */
+    // corre de novo com os mesmos carros
     restart() {
       this.start();
     },
 
-    /** Volta ao menu, com o grid pronto. */
+    // volta pro menu
     toMenu() {
       resetAll();
       state.phase = 'menu';
     },
 
-    /** Pausa/continua (so durante contagem, corrida e bandeirada). */
+    // pausa/despausa
     togglePause() {
       if (state.phase === 'countdown' || state.phase === 'racing' || state.phase === 'finished') state.paused = !state.paused;
     },
 
-    /** Respawn do jogador (tecla R): so durante a corrida. */
+    // respawn do jogador (tecla R)
     requestRespawn() {
       if ((state.phase === 'racing' || state.phase === 'finished') && !state.paused) sim.requestRespawn(playerIndex);
     },
 
-    /** A simulacao esta avancando (a renderizacao so interpola nesse caso). */
+    // se a simulacao ta rodando
     get running() {
       return !state.paused && (state.phase === 'countdown' || state.phase === 'racing' || state.phase === 'finished');
     },
 
-    /** Um passo de DT. */
+    // avanca um passo
     step() {
       state.events.length = 0;
       if (state.paused) return;
@@ -275,7 +274,7 @@ export function createRace({ sim, layout, playerIndex = 0, laps = RACE.laps, aut
           break;
         }
         default:
-          break; // menu e resultados: o mundo fica parado
+          break; // no menu e no resultado nada se mexe
       }
     },
   };

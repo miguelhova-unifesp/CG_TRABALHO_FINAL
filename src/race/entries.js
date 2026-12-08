@@ -1,7 +1,6 @@
-// Monta os 4 karts da corrida a partir da escolha do jogador (menu): o jogador na vaga RACE.playerSlot com o
-// carro, a cor e o numero que escolheu; os outros 3 tipos viram adversarios com IA (um perfil cada, na ordem de
-// AI_PROFILES) nas demais vagas. Cores e numeros nunca se repetem (se o jogador escolher a cor padrao de outro
-// tipo, o adversario muda de cor). Puro: so dados.
+// Monta a lista dos 4 karts a partir do que o jogador escolheu no menu. Os outros 3 tipos viram os
+// adversarios, cada um com uma personalidade. Se o jogador pegar a cor ou o numero de outro carro,
+// o adversario troca, pra nao ter dois iguais.
 import { AI_PROFILES, KART_COLORS, KART_LOOKS, KART_TYPES, RACE } from '../config/tuning.js';
 
 /**

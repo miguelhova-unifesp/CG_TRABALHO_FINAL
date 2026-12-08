@@ -10,7 +10,7 @@ import { buildTrackSamples, samplePose } from '../src/track/trackGeometry.js';
 import { createTrackLayout } from '../src/track/trackLayout.js';
 import { createTrackQuery } from '../src/track/trackQuery.js';
 
-/** Estado sintetico (heading 0: frente = +Z, esquerda = +X): velocidade `speed` com deriva `slip` rad. */
+// estado de mentira com heading 0, velocidade `speed` e deriva `slip` (rad)
 function kart({ drifting = false, speed = 20, slip = 0.5, onAsphalt = true } = {}) {
   const s = createKartState({ type: 'sport', x: 0, z: 0, heading: 0 });
   s.drifting = drifting;
@@ -128,7 +128,7 @@ describe('combo de drift', () => {
     expect(ev.points).toBe(Math.round(SCORE.driftRate * 0.5 * 20 * 2)); // 1 s a 20 m/s, deriva 0.5, x2
   });
 
-  it('drift concluido SEM miniturbo (frenou, soltou sem carga): vale x1 e o combo nao muda', () => {
+  it('drift concluido sem miniturbo (frenou, soltou sem carga): vale x1 e o combo nao muda', () => {
     const sc = createScore();
     endDrift(sc, drift(sc, 1, {}), 1);
     endDrift(sc, drift(sc, 1, {}), 1);
@@ -221,7 +221,7 @@ describe('batidas: zeram o combo e custam pontos', () => {
     crash(sc, 'wall');
     endDrift(sc, drift(sc, 1, {}), 1); // combo sobe para 2 logo depois
     expect(sc.combo).toBe(2);
-    const ev = crash(sc, 'kart'); // ainda no cooldown? (1 s depois: nao) -> forca o caso
+    const ev = crash(sc, 'kart'); // forca o caso
     expect(sc.combo).toBe(1);
     expect(ev.some((e) => e.type === 'combo-lost')).toBe(true);
   });

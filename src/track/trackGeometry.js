@@ -1,26 +1,26 @@
-// Amostragem da spline da pista: TrackData -> amostras igualmente espacadas (sem malha, sem cena).
+// Amostra a spline em pontos igualmente espacados. O resto da pista (malha, layout, consultas) usa isso.
 import { CatmullRomCurve3, Vector3 } from 'three';
 import { TRACK_GEN } from '../config/tuning.js';
 
 /**
  * @typedef {object} TrackSamples
- * @property {number} count numero de amostras (o loop fecha da ultima para a primeira)
+ * @property {number} count numero de amostras (a ultima liga na primeira)
  * @property {number} width largura do asfalto (m)
  * @property {number} length comprimento da linha central (m)
  * @property {Float64Array} px posicao x de cada amostra (m)
  * @property {Float64Array} pz posicao z de cada amostra (m)
- * @property {Float64Array} tx tangente x (unitaria, sentido da corrida)
+ * @property {Float64Array} tx tangente x (normalizada, no sentido da corrida)
  * @property {Float64Array} tz tangente z
- * @property {Float64Array} lx vetor "esquerda" x (unitario) = tangente girada +90 graus em Y
+ * @property {Float64Array} lx vetor "esquerda" x (tangente girada 90 graus)
  * @property {Float64Array} lz vetor "esquerda" z
- * @property {Float64Array} dist distancia acumulada ate a amostra (m)
- * @property {Float64Array} curvature curvatura com sinal (1/m, + = curva a esquerda = heading cresce)
+ * @property {Float64Array} dist distancia percorrida ate a amostra (m)
+ * @property {Float64Array} curvature curvatura com sinal (1/m, + = curva pra esquerda)
  * @property {CatmullRomCurve3} curve curva original
  */
 
 /**
  * @param {import('./trackData.js').TrackData} data
- * @param {number} [count] numero de amostras; sem ele, ~1 a cada TRACK_GEN.sampleSpacing metros
+ * @param {number} [count] numero de amostras. se nao passar, usa uma a cada sampleSpacing metros
  * @returns {TrackSamples}
  */
 export function buildTrackSamples(data, count = 0) {
@@ -53,15 +53,15 @@ export function buildTrackSamples(data, count = 0) {
     tangent.normalize();
     tx[i] = tangent.x;
     tz[i] = tangent.z;
-    // Esquerda de quem anda em +Z e +X (ver docs/DECISIONS.md): (tz, -tx)
+    // andando em +Z a esquerda e +X, entao esquerda = (tz, -tx)
     lx[i] = tangent.z;
     lz[i] = -tangent.x;
     if (i > 0) dist[i] = dist[i - 1] + Math.hypot(px[i] - px[i - 1], pz[i] - pz[i - 1]);
   }
   const length = dist[count - 1] + Math.hypot(px[0] - px[count - 1], pz[0] - pz[count - 1]);
 
-  // Curvatura pela diferenca central das tangentes: sin(angulo) = t_a x t_b; heading crescente
-  // (curva a esquerda) da produto vetorial negativo nessa convencao, dai o sinal trocado.
+  // curvatura = angulo entre a tangente anterior e a proxima / distancia.
+  // o sinal e invertido porque curva pra esquerda da produto vetorial negativo nesse sistema
   const curvature = new Float64Array(count);
   const ds = length / count;
   for (let i = 0; i < count; i++) {
@@ -74,16 +74,16 @@ export function buildTrackSamples(data, count = 0) {
   return { count, width: data.width, length, px, pz, tx, tz, lx, lz, dist, curvature, curve };
 }
 
-/** s em [0, length). */
+// joga o s pra dentro de [0, length)
 export function wrapArc(samples, s) {
   const L = samples.length;
   return ((s % L) + L) % L;
 }
 
 /**
- * Indice da amostra cujo segmento [i, i+1] contem o arco s (busca binaria em dist).
+ * Acha o segmento [i, i+1] que contem s (busca binaria).
  * @param {TrackSamples} samples
- * @param {number} s (m), qualquer valor (e reduzido a [0, length))
+ * @param {number} s (m), pode ser qualquer valor
  */
 export function sampleIndexAt(samples, s) {
   s = wrapArc(samples, s);
@@ -98,8 +98,8 @@ export function sampleIndexAt(samples, s) {
 }
 
 /**
- * Pose na pista: ponto a `lateral` metros a esquerda da linha central no arco s, com o heading da
- * tangente (frente = (sin h, cos h)). Interpola linearmente entre amostras. Nao aloca se `out` vier.
+ * Posicao e heading num ponto da pista (s), deslocado `lateral` metros pra esquerda do centro.
+ * Interpola entre as amostras. Passando `out` nao aloca nada.
  * @param {TrackSamples} samples
  * @param {number} s (m)
  * @param {number} lateral (m, + = esquerda)
@@ -119,7 +119,7 @@ export function samplePose(samples, s, lateral = 0, out = { x: 0, z: 0, heading:
   const len = Math.hypot(ux, uz) || 1;
   ux /= len;
   uz /= len;
-  // esquerda = tangente girada +90 graus em Y = (tz, -tx)
+  // esquerda = (tz, -tx)
   out.x = x + uz * lateral;
   out.z = z - ux * lateral;
   out.heading = Math.atan2(ux, uz);
@@ -127,7 +127,7 @@ export function samplePose(samples, s, lateral = 0, out = { x: 0, z: 0, heading:
 }
 
 /**
- * Amostra de maior curvatura (o grampo). Usada so pela camera de inspecao e pelo export de UV.
+ * Amostra onde a pista curva mais (o grampo). So e usada no modo debug e no export de UV.
  * @param {TrackSamples} samples
  * @returns {number} indice da amostra
  */
@@ -136,7 +136,7 @@ export function tightestSampleIndex(samples) {
   let bestTurn = 0;
   for (let i = 0; i < samples.count; i++) {
     const n = (i + 1) % samples.count;
-    // |t_i x t_(i+1)| = seno do angulo girado entre amostras
+    // |t_i x t_(i+1)| = seno do angulo entre uma amostra e a proxima
     const turn = Math.abs(samples.tx[i] * samples.tz[n] - samples.tz[i] * samples.tx[n]);
     if (turn > bestTurn) {
       bestTurn = turn;

@@ -1,11 +1,10 @@
-// Layout UV no navegador (modo debug): desenha os triangulos de cada malha no espaco UV, sobre a
-// propria textura, num <canvas> que pode ser baixado como PNG. So le geometrias e texturas.
-// (scripts/export-uv-layouts.js faz o equivalente em Node, gravando em docs/img/.)
+// Desenha o layout UV das malhas em cima da textura num <canvas>, pra ver no modo debug e baixar
+// em PNG. O scripts/export-uv-layouts.js faz a mesma coisa so que no Node.
 import { RepeatWrapping } from 'three';
 import { TRACK_GEN } from '../config/tuning.js';
 
-const PX_PER_UV = 1024; // px por unidade de UV no canvas exportado
-const MAX_SIDE = 2048; // px - limite de cada lado do canvas
+const PX_PER_UV = 1024; // px por unidade de UV
+const MAX_SIDE = 2048; // px - tamanho maximo do canvas
 
 /**
  * @typedef {object} UvPart
@@ -20,13 +19,13 @@ const MAX_SIDE = 2048; // px - limite de cada lado do canvas
  * @property {string[]} notes linhas de explicacao gravadas no PNG
  * @property {UvPart[]} parts
  * @property {[number, number, number, number]} [window] [u0, u1, v0, v1]; sem ele, ajusta aos UVs das partes
- * @property {[number, number]} [meters] metros cobertos por 1 unidade de u e de v: o canvas usa essa
- *   proporcao, para o layout nao aparecer esticado (padrao [1, 1] = quadrado)
+ * @property {[number, number]} [meters] quantos metros cabem em 1 unidade de u e de v, pro layout
+ *   nao ficar esticado (padrao [1, 1])
  * @property {import('three').Texture} [texture] fundo (usa texture.repeat e o wrap da textura)
  * @property {Array<{ v: number, color: string, label: string }>} [marks] linhas horizontais em v
  */
 
-/** Itera os triangulos (indexados ou nao). */
+// percorre os triangulos (com ou sem indice)
 function forEachTriangle(geometry, fn) {
   const index = geometry.index;
   const n = index ? index.count : geometry.attributes.position.count;
@@ -36,7 +35,7 @@ function forEachTriangle(geometry, fn) {
   }
 }
 
-/** Caixa [u0, u1, v0, v1] dos UVs das partes, com 3% de folga. */
+// limites [u0, u1, v0, v1] dos UVs, com uma folga de 3%
 function fitWindow(parts) {
   let u0 = Infinity, u1 = -Infinity, v0 = Infinity, v1 = -Infinity;
   for (const { geometry, filter } of parts) {
@@ -56,12 +55,12 @@ function fitWindow(parts) {
 }
 
 /**
- * Fundo: a textura colocada no espaco UV com o mesmo repeat do material. A imagem e carregada com
- * flipY, entao a linha 0 da imagem e v = 1/repeat.v (topo do tile).
+ * Desenha a textura no fundo, com o mesmo repeat do material.
+ * (imagem carregada com flipY, entao a linha 0 e o topo do tile)
  */
 function drawBackground(g, texture, [u0, u1, v0, v1], W, H) {
   const image = texture?.image;
-  if (!image || !image.width) return false; // ainda carregando
+  if (!image || !image.width) return false; // nao carregou ainda
   const clamp = texture.wrapS !== RepeatWrapping;
   const [ru, rv] = [texture.repeat.x, texture.repeat.y];
   const pattern = g.createPattern(image, clamp ? 'no-repeat' : 'repeat');
@@ -73,7 +72,7 @@ function drawBackground(g, texture, [u0, u1, v0, v1], W, H) {
   pattern.setTransform(new DOMMatrix([sx, 0, 0, sy, tx, ty]));
   g.fillStyle = pattern;
   g.fillRect(0, 0, W, H);
-  g.fillStyle = 'rgba(0, 0, 0, 0.25)'; // escurece para o wireframe aparecer
+  g.fillStyle = 'rgba(0, 0, 0, 0.25)'; // escurece um pouco pro wireframe aparecer
   g.fillRect(0, 0, W, H);
   return true;
 }
@@ -100,7 +99,7 @@ export function drawUvLayout(spec) {
   g.fillRect(0, 0, W, H);
   drawBackground(g, spec.texture, win, W, H);
 
-  // Grade de UV inteiro (bordas dos tiles)
+  // linhas nos valores inteiros (borda de cada tile)
   g.strokeStyle = 'rgba(255, 255, 255, 0.5)';
   g.setLineDash([6, 6]);
   g.beginPath();
@@ -143,7 +142,7 @@ export function drawUvLayout(spec) {
     g.fillText(mark.label, 8, Y(mark.v) - 6);
   }
 
-  // Legenda
+  // legenda
   const lines = [spec.title, ...spec.notes, `janela: u ${u0.toFixed(2)}..${u1.toFixed(2)}, v ${v0.toFixed(2)}..${v1.toFixed(2)}`];
   g.font = '15px sans-serif';
   const boxW = Math.min(W - 16, Math.max(...lines.map((l) => g.measureText(l).width)) + 16);
@@ -158,9 +157,8 @@ export function drawUvLayout(spec) {
 }
 
 /**
- * Specs dos layouts do jogo: pista (asfalto com a emenda, zebras, guard rail), kart (atlas dos
- * 4 tipos), pneu (banda + tampa) e capacete (CanvasTexture do jogador).
- * As texturas de fundo sao as originais (nao o material.map, que o modo debug troca).
+ * Monta a lista de layouts: pista, kart, pneu e capacete.
+ * Usa as texturas originais, porque o material.map pode estar trocado pelo modo debug.
  * @param {{
  *   track: { asphalt: import('three').BufferGeometry, curbs: import('three').BufferGeometry,
  *     rails: import('three').BufferGeometry },
@@ -177,7 +175,7 @@ export function createUvLayoutSpecs({ track, karts, textures, helmetTexture, tra
   const uvA = asphalt.attributes.uv;
   let vMax = 0;
   for (let i = 0; i < uvA.count; i++) vMax = Math.max(vMax, uvA.getY(i));
-  const vEnd = Math.round(vMax); // inteiro: emenda (tile ajustado, ver docs/TRACK.md)
+  const vEnd = Math.round(vMax); // v inteiro na emenda
   const tiles = TRACK_GEN.uvTile;
   const atlas = textures.kartAtlas;
   const firstTiles = (geometry, n) => {

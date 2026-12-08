@@ -1,13 +1,12 @@
-// Orquestrador do jogo: renderer, cena da pista, menu, corrida, replay e resultados.
+// Aqui junta tudo: renderer, cena, menu, corrida, replay e tela de resultado.
 //
-// Fases da INTERFACE (a simulacao tem as suas em race/race.js):
+// Telas (os estados da corrida em si ficam em race/race.js):
 //   menu --Comecar--> race (contagem, corrida, bandeirada) --fim--> replay (so se o jogador terminou) --> results
 //   results --Reiniciar--> race (mesmo carro, sem recarregar a pagina)     results --Menu--> menu
 //
-// Fluxo de dados em uma direcao (regra 3): input -> simulacao (physics/ai/race) -> estado -> (modelos, cameras,
-// particulas, HUD). Nada aqui escreve no estado dos karts alem do input do jogador.
-// Reiniciar/voltar ao menu descarta modelos, texturas de capacete/numero, particulas e o buffer do replay
-// (dispose), sem recarregar a pagina.
+// Os dados vao sempre no mesmo sentido: input -> simulacao -> estado -> (modelos, cameras, particulas, HUD).
+// Daqui so escrevemos o input do jogador, o resto so e lido.
+// Ao reiniciar ou voltar pro menu, tudo da corrida anterior leva dispose (sem recarregar a pagina).
 import {
   ACESFilmicToneMapping,
   Color,
@@ -60,7 +59,7 @@ import { createResults } from './ui/results.js';
 import { createUvLayoutPanel } from './ui/uvLayoutPanel.js';
 
 const SKY = 0x8fbbe3;
-const MENU_ORBIT = { radius: 26, height: 8, speed: 0.12 }; // camera que gira em volta da largada atras do menu
+const MENU_ORBIT = { radius: 26, height: 8, speed: 0.12 }; // camera girando em volta da largada no fundo do menu
 const PREVIEW = { spin: 0.9, camera: [4.4, 2.1, 5.0], look: [0, 0.55, 0], fov: 32, background: 0x1b2434 };
 
 /** @param {{ canvas: HTMLCanvasElement }} options */
@@ -72,13 +71,13 @@ export function createGame({ canvas }) {
   renderer.shadowMap.enabled = true;
   renderer.shadowMap.type = PCFSoftShadowMap;
   renderer.toneMapping = ACESFilmicToneMapping;
-  configureTextures(renderer); // anisotropia maxima; antes de getMaterials()
+  configureTextures(renderer); // tem que vir antes do getMaterials()
 
   const scene = new Scene();
   scene.background = new Color(SKY);
   scene.fog = new Fog(SKY, 90, 340);
 
-  // Pista: dados -> amostras -> malhas + consulta de superficie + dados de corrida (tudo da spline)
+  // pista: pontos -> amostras -> malhas, consultas e dados de corrida
   const TRACK = FINAL_TRACK;
   const samples = buildTrackSamples(TRACK);
   const track = createTrackQuery(samples);
@@ -105,8 +104,8 @@ export function createGame({ canvas }) {
   const records = createRecords();
 
   // ------------------------------------------------------------------ preview 3D do menu (mesmo renderer)
-  // Cena propria com o kart escolhido girando num disco. E desenhada no retangulo do elemento `previewEl` do
-  // menu (viewport + scissor): sem 2o contexto WebGL, e o kart e o proprio createKartModel do jogo.
+  // cena separada com o kart girando. E desenhada so no retangulo do previewEl (viewport + scissor),
+  // assim nao precisa de um segundo contexto WebGL
   const previewScene = new Scene();
   previewScene.background = new Color(PREVIEW.background);
   previewScene.add(new HemisphereLight(0xcfe4ff, 0x4f6b3a, 1.2));
@@ -147,8 +146,8 @@ export function createGame({ canvas }) {
    * @property {any} player
    * @property {ReturnType<typeof createReplayBuffer>} replay
    * @property {Array<{ state: any, model: any }>} replayKarts
-   * @property {boolean} recording gravando o replay
-   * @property {boolean} ended a corrida fechou (resultados calculados)
+   * @property {boolean} recording se ta gravando o replay
+   * @property {boolean} ended se a corrida ja acabou
    * @property {number} replayTime
    * @property {() => void} unsubscribe
    * @property {any} recordInfo
@@ -192,19 +191,19 @@ export function createGame({ canvas }) {
     hud.show();
     hud.setReplay(false);
     particles.clear();
-    demo.collect(); // registra os meshes dos novos karts no modo debug
+    demo.collect(); // avisa o modo debug dos karts novos
     chase.snap();
     uiPhase = 'race';
     applyCockpit();
     race.start();
   }
 
-  /** Descarta tudo que a corrida criou (modelos, texturas do capacete/numero, particulas, buffer do replay). */
+  // limpa tudo que a corrida criou
   function disposeSession() {
     if (!session) return;
     session.unsubscribe();
     for (const k of session.karts) {
-      demo.release(k.model.root); // o modo debug esquece os meshes antes de eles serem descartados
+      demo.release(k.model.root); // tira do modo debug antes de dar dispose
       k.model.dispose();
     }
     session.replay.clear();
@@ -252,7 +251,7 @@ export function createGame({ canvas }) {
     }
   }
 
-  /** A corrida fechou: registra o recorde e mostra o replay (se o jogador terminou) ou direto o resultado. */
+  // fim de corrida: salva o recorde e mostra o replay (se o jogador terminou) ou ja o resultado
   function onRaceEnded() {
     const { race, replay } = session;
     const me = race.state.result.standings.find((r) => r.kart === race.playerIndex);
@@ -290,14 +289,14 @@ export function createGame({ canvas }) {
     });
   }
 
-  // ------------------------------------------------------------------ modo debug (texturas/luz): so render
+  // ------------------------------------------------------------------ modo debug (texturas/luz)
   const debugHud = createDemoHud();
   const hairpin = tightestSampleIndex(samples);
   const tunnelInside = samplePose(samples, layout.tunnel.start + 12, 0);
   const kartTarget = (i) => (out) => (session ? out.copy(session.karts[i].model.root.position).setY(0.6) : out.set(0, 0, 0));
   const trackGeometry = (name) => trackMeshes.group.getObjectByName(name).geometry;
   const uvPanel = createUvLayoutPanel({
-    // Desenhado so na 1a abertura; le geometrias/texturas, nao altera nada
+    // so desenha na primeira vez que abre
     build: () =>
       createUvLayoutSpecs({
         track: { asphalt: trackGeometry('asphalt'), curbs: trackGeometry('curbs'), rails: trackGeometry('guardRails') },
@@ -305,7 +304,7 @@ export function createGame({ canvas }) {
         textures: getMaterials().textures,
         helmetTexture: (session?.player.model ?? previewModel).helmetTexture,
         trackWidth: TRACK.width,
-        // proporcao da textura do capacete = (volta no equador) / (arco do topo a borda)
+        // proporcao do capacete (volta no equador / arco do topo ate a borda)
         helmetMeters: [HELMET_TEXTURE_SIZE.width, HELMET_TEXTURE_SIZE.height],
       }).map((spec) => ({ name: spec.name, title: spec.title, canvas: drawUvLayout(spec) })),
     closeHint: keyLabel(DEBUG_VIEW.keys.uvLayouts),
@@ -332,9 +331,9 @@ export function createGame({ canvas }) {
   });
   demo.collect();
 
-  // ------------------------------------------------------------------ passo de simulacao (60 Hz fixo)
+  // ------------------------------------------------------------------ passo de simulacao (60 Hz)
   const edge = { pause: false, enter: false, respawn: false, camera: false };
-  /** true so no passo em que a tecla desceu. */
+  // true so no passo em que a tecla foi apertada
   function pressed(name, down) {
     const was = edge[name];
     edge[name] = down;
@@ -370,7 +369,7 @@ export function createGame({ canvas }) {
     race.step();
     if (player.respawn.respawned) chase.snap();
 
-    // replay: 1 quadro por passo de simulacao; para REPLAY.tail s depois da chegada do jogador (o replay termina na bandeirada)
+    // grava o replay e para um pouco depois do jogador cruzar a linha
     const st = race.state;
     if (session.recording && race.running && (st.phase === 'racing' || st.phase === 'finished')) {
       replay.record(session.states);
@@ -390,7 +389,7 @@ export function createGame({ canvas }) {
   // ------------------------------------------------------------------ render
   const trackInfo = { onAsphalt: true, index: 0, lateral: 0, offset: 0, s: 0, lx: 0, lz: 0 };
   let menuAngle = 0;
-  let hintIndex = -1; // dica de busca da consulta da pista no replay
+  let hintIndex = -1; // ultimo indice da pista (acelera a busca no replay)
 
   function fillHudView() {
     const { race, player, sim } = session;
@@ -435,7 +434,7 @@ export function createGame({ canvas }) {
     lights.follow(menuCamera.position);
     renderer.render(scene, menuCamera);
 
-    // preview do kart no retangulo do menu: viewport + scissor, sem limpar o resto da tela
+    // desenha o preview do kart so no retangulo do menu
     const rect = menu.previewEl.getBoundingClientRect();
     if (previewModel && rect.width > 8 && rect.height > 8) {
       previewModel.root.rotation.y += frameTime * PREVIEW.spin;
@@ -445,7 +444,7 @@ export function createGame({ canvas }) {
       renderer.setScissorTest(true);
       renderer.setViewport(rect.left, y, rect.width, rect.height);
       renderer.setScissor(rect.left, y, rect.width, rect.height);
-      renderer.autoClear = false; // o fundo da cena do preview limpa so dentro do scissor
+      renderer.autoClear = false; // senao apagaria a tela toda
       renderer.render(previewScene, previewCamera);
       renderer.autoClear = true;
       renderer.setScissorTest(false);
@@ -455,7 +454,7 @@ export function createGame({ canvas }) {
 
   function renderRace(alpha, frameTime) {
     const { race, karts, player } = session;
-    // Parado (pausa, resultados) nao interpola entre estados: senao o kart "vibra" entre 2 passos
+    // parado (pausa, resultado) nao interpola, senao o kart fica tremendo
     const running = race.running && uiPhase === 'race';
     const a = running ? alpha : 1;
     const ft = running ? frameTime : 0;
@@ -485,7 +484,7 @@ export function createGame({ canvas }) {
     s.karts.forEach((k, i) => updateKartVisual(k.model, s.replay.states[i], 1, frameTime));
     particles.update(s.replayKarts, frameTime);
     const root = s.player.model.root;
-    // arco do jogador na pista (para a camera de TV escolher a tomada); o indice anterior serve de dica
+    // posicao do jogador na pista, pra camera de TV saber onde ficar
     track.surfaceAt(s.replay.states[0].position.x, s.replay.states[0].position.z, hintIndex, trackInfo);
     hintIndex = trackInfo.index;
     tv.update(root.position, trackInfo.s, s.replayTime, frameTime);
@@ -524,7 +523,7 @@ export function createGame({ canvas }) {
   }
   window.addEventListener('resize', onResize);
 
-  // aba em segundo plano: pausa a corrida
+  // trocou de aba: pausa
   document.addEventListener('visibilitychange', () => {
     if (document.hidden && session && uiPhase === 'race' && !session.race.state.paused) session.race.togglePause();
   });
@@ -533,7 +532,7 @@ export function createGame({ canvas }) {
   loop.start();
 
   return {
-    /** Contadores de recursos do renderer (para conferir que reiniciar nao vaza). */
+    // quantas geometrias/texturas o renderer tem (pra ver se reiniciar esta vazando memoria)
     memory: () => ({ ...renderer.info.memory }),
   };
 }

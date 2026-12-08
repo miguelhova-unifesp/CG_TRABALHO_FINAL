@@ -1,12 +1,11 @@
-// Particulas do miniturbo (so visual): faiscas atras das rodas traseiras no drift, na cor do nivel da
-// carga, e chama atras do kart durante o boost. Um unico pool (ring buffer) de pontos aditivos com
-// tamanho/alfa por particula num shader simples: nada e alocado por frame. Le o estado do kart (regra 3).
+// Particulas do miniturbo: faiscas nas rodas de tras durante o drift (na cor do nivel) e a chama
+// no escapamento durante o boost. Tudo fica num buffer circular de pontos, entao nao aloca por frame.
 import { AdditiveBlending, BufferAttribute, BufferGeometry, Points, ShaderMaterial } from 'three';
 import { CAMERA, PARTICLES } from '../config/tuning.js';
 import { createRng } from '../core/rng.js';
 
-const GRAVITY = 9.8; // m/s^2 - so as faiscas
-const WHEEL_GROUND_Y = 0.06; // m - altura em que nascem as faiscas
+const GRAVITY = 9.8; // m/s^2 - so afeta as faiscas
+const WHEEL_GROUND_Y = 0.06; // m - altura onde as faiscas aparecem
 const RNG_SEED = 20261118;
 
 const VERTEX = /* glsl */ `
@@ -35,7 +34,7 @@ const FRAGMENT = /* glsl */ `
   }
 `;
 
-/** 0xRRGGBB -> [r, g, b] em [0, 1], valores de tela (o shader nao converte espaco de cor). */
+// 0xRRGGBB -> [r, g, b] de 0 a 1
 function rgb(hex) {
   return [((hex >> 16) & 255) / 255, ((hex >> 8) & 255) / 255, (hex & 255) / 255];
 }
@@ -50,10 +49,10 @@ export function createParticles(scene) {
   const size = new Float32Array(N);
   const alpha = new Float32Array(N);
   const velocity = new Float32Array(N * 3);
-  const life = new Float32Array(N); // s restantes (<= 0: morta)
+  const life = new Float32Array(N); // tempo que falta (s), <= 0 = morta
   const maxLife = new Float32Array(N);
   const baseSize = new Float32Array(N);
-  const flame = new Uint8Array(N); // 1 = chama (encolhe), 0 = faisca (cai com gravidade)
+  const flame = new Uint8Array(N); // 1 = chama, 0 = faisca
   let next = 0;
 
   const geometry = new BufferGeometry();
@@ -76,12 +75,12 @@ export function createParticles(scene) {
   });
   const points = new Points(geometry, material);
   points.name = 'miniturboParticles';
-  points.frustumCulled = false; // o buffer inteiro muda a cada frame
+  points.frustumCulled = false; // as posicoes mudam todo frame
   scene.add(points);
 
   const levelColors = PARTICLES.levelColors.map(rgb);
   const rng = createRng(RNG_SEED);
-  const emitters = new WeakMap(); // estado do kart -> { spark: acumulador, flame: acumulador }
+  const emitters = new WeakMap(); // quanto falta emitir de cada tipo, por kart
 
   function spawn(x, y, z, vx, vy, vz, c, life0, size0, isFlame) {
     const i = next;
@@ -100,7 +99,7 @@ export function createParticles(scene) {
     flame[i] = isFlame ? 1 : 0;
   }
 
-  /** Local do kart (x esquerda, z frente) -> mundo, girando por heading (rotation.y). */
+  // converte do espaco do kart pro mundo
   const worldX = (root, lx, lz) => root.position.x + lx * Math.cos(root.rotation.y) + lz * Math.sin(root.rotation.y);
   const worldZ = (root, lx, lz) => root.position.z - lx * Math.sin(root.rotation.y) + lz * Math.cos(root.rotation.y);
 
@@ -114,8 +113,8 @@ export function createParticles(scene) {
     for (let n = 0; n < count; n++) {
       const wheel = rng() < 0.5 ? nodes.wheelRL : nodes.wheelRR;
       const side = Math.sign(wheel.position.x);
-      const back = 1 + rng() * 2.5; // m/s para tras do kart
-      const out = side * (0.5 + rng() * 1.8); // m/s para fora
+      const back = 1 + rng() * 2.5; // m/s pra tras
+      const out = side * (0.5 + rng() * 1.8); // m/s pro lado
       spawn(
         worldX(root, wheel.position.x, wheel.position.z - 0.1),
         WHEEL_GROUND_Y,
@@ -136,10 +135,10 @@ export function createParticles(scene) {
     const h = root.rotation.y;
     const fx = Math.sin(h), fz = Math.cos(h);
     const lx = Math.cos(h), lz = -Math.sin(h);
-    // branco-quente misturado com a cor do nivel do boost
+    // mistura branco com a cor do nivel
     const lc = levelColors[state.boostLevel - 1];
     const mixc = [0.55 + lc[0] * 0.45, 0.55 + lc[1] * 0.45, 0.55 + lc[2] * 0.45];
-    // a chama nasce na ponta do escapamento
+    // sai do escapamento
     const ox = nodes.exhaust.position.x;
     const oy = nodes.exhaust.position.y;
     const oz = nodes.exhaust.position.z - 0.13;
@@ -163,7 +162,7 @@ export function createParticles(scene) {
 
   return {
     /**
-     * Chamar a cada frame de render, depois de updateKartVisual (usa root.position/rotation interpolados).
+     * Chamar todo frame, depois do updateKartVisual.
      * @param {Array<{ state: import('../physics/kartState.js').KartState, model: ReturnType<typeof import('../kart/kartModel.js').createKartModel> }>} karts
      * @param {number} frameTime s
      */
@@ -191,7 +190,7 @@ export function createParticles(scene) {
           continue;
         }
         life[i] -= frameTime;
-        const t = 1 - Math.max(0, life[i]) / maxLife[i]; // 0 nasceu, 1 morreu
+        const t = 1 - Math.max(0, life[i]) / maxLife[i]; // 0 = acabou de nascer, 1 = morrendo
         if (!flame[i]) velocity[i * 3 + 1] -= GRAVITY * frameTime;
         position[i * 3] += velocity[i * 3] * frameTime;
         position[i * 3 + 1] += velocity[i * 3 + 1] * frameTime;
@@ -207,7 +206,7 @@ export function createParticles(scene) {
     },
 
     /**
-     * Pixels por metro a 1 m de distancia da camera (tamanho dos pontos em perspectiva).
+     * Quantos pixels 1 m ocupa a 1 m da camera (pro tamanho dos pontos).
      * @param {number} drawingBufferHeight altura do buffer de desenho em px
      * @param {number} [fovDeg]
      */
@@ -215,7 +214,7 @@ export function createParticles(scene) {
       material.uniforms.uScale.value = (drawingBufferHeight * 0.5) / Math.tan((fovDeg * Math.PI) / 360);
     },
 
-    /** Apaga todas as particulas (reiniciar a corrida). */
+    // limpa tudo (ao reiniciar)
     clear() {
       life.fill(0);
       alpha.fill(0);

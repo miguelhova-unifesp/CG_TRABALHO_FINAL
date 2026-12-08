@@ -1,24 +1,24 @@
-/* Modelo hierarquico do kart (21 nos, igual para os 4 tipos).
+/* Modelo hierarquico do kart. Sao 21 nos e a arvore e a mesma pros 4 tipos.
 
- root                      posicao/heading (interpolados do KartState)
- ├─ chassis                rola/arfa (animacao procedural, so le o estado)
+ root                      posicao/heading (vem da fisica, interpolado)
+ ├─ chassis                inclina nas curvas e freadas
  │  ├─ body                carcaca
  │  ├─ windows             cabine (vidro)
  │  ├─ number              placa traseira
- │  ├─ wing                aerofolio traseiro (opcional por kart)
- │  ├─ exhaust             escapamento (origem da chama do boost)
+ │  ├─ wing                aerofolio (opcional)
+ │  ├─ exhaust             escapamento (de onde sai a chama do boost)
  │  ├─ steeringColumn      coluna de direcao
- │  ├─ steeringWheel       volante: gira com o esterco visual das rodas
- │  ├─ armL, armR          bracos: do ombro ate a mao no aro do volante
+ │  ├─ steeringWheel       volante
+ │  ├─ armL, armR          bracos
  │  └─ driver
  │     ├─ torso
- │     └─ head             gira para onde o kart realmente vai
+ │     └─ head             olha pra onde o kart vai
  │        └─ helmet
- ├─ steerFL -> wheelFL     pivo de esterco -> no de giro
+ ├─ steerFL -> wheelFL     pivo da direcao -> roda girando
  ├─ steerFR -> wheelFR
  ├─ wheelRL
  └─ wheelRR
-*/ 
+*/
 
 import {
   BoxGeometry,
@@ -41,27 +41,27 @@ import { createRig } from './kartRig.js';
 import { KART_SHAPES } from './kartShapes.js';
 import { ATLAS_RECTS, HELMET_SPHERE, HELMET_TEXTURE_SIZE, HELMET_LAYOUT, applyBodyBoxUV, remapToAtlas } from './kartUV.js';
 
-const BEVEL = 0.05; // m - arredondamento das arestas da carcaca/cabine
+const BEVEL = 0.05; // m - chanfro das arestas
 const HELMET_RADIUS = 0.14; // m
 const HEAD_RADIUS = 0.1; // m
 const TORSO_HEIGHT = 0.4; // m
 
-// Pecas iguais em todos os tipos (criadas uma vez): volante, coluna, escapamento, braco, aerofolio
+// pecas iguais em todos os karts, criadas uma vez so
 const extraCache = { geometries: null };
 function getExtraGeometries() {
   if (extraCache.geometries) return extraCache.geometries;
-  // Volante: aro + 2 raios (plano XY, face para +Z). Um so BufferGeometry (merge).
+  // volante: aro + 2 raios, tudo junto numa geometria
   const R = KART_RIG.rimRadius;
   const wheel = mergeGeometries([
     new TorusGeometry(R, 0.018, 8, 20),
     new BoxGeometry(2 * R, 0.024, 0.02),
     new BoxGeometry(0.024, R, 0.02).translate(0, -R / 2, 0),
   ]);
-  // Coluna de direcao: cilindro com o eixo em +Y (o modelo a orienta uma vez, e ela nao anima)
+  // coluna de direcao (fica parada, so e orientada uma vez)
   const column = new CylinderGeometry(0.022, 0.022, KART_RIG.columnLength, 8);
   const exhaust = new CylinderGeometry(0.045, 0.055, 0.26, 12).rotateX(Math.PI / 2); // eixo em Z
-  // Braco: cilindro de comprimento 1 com a base na origem e o eixo em +Y (a animacao escala e orienta)
-  const arm = remapToAtlas(new CylinderGeometry(0.032, 0.028, 1, 8).translate(0, 0.5, 0), [ATLAS_RECTS.suit]); // manga: retangulo do macacao no atlas
+  // braco: cilindro de tamanho 1 com a base na origem, a animacao estica e gira
+  const arm = remapToAtlas(new CylinderGeometry(0.032, 0.028, 1, 8).translate(0, 0.5, 0), [ATLAS_RECTS.suit]); // usa a textura do macacao
   extraCache.geometries = { wheel, column, exhaust, arm };
   return extraCache.geometries;
 }
@@ -72,10 +72,10 @@ function disposeExtraGeometries() {
   extraCache.geometries = null;
 }
 
-// Geometrias compartilhadas por tipo 
+// geometrias de cada tipo (cache)
 const geometryCache = new Map();
 
-/** Extruda um perfil lateral na largura do kart, centrado em x. */
+// extruda o perfil lateral na largura do kart
 function extrudeProfile(draw, width) {
   const shape = new Shape();
   draw(shape);
@@ -89,19 +89,19 @@ function extrudeProfile(draw, width) {
     bevelSegments: 3,
   });
 
-  // Shape x -> kart z (frente), extrusao -> kart x
+  // gira pra o x da Shape virar o z (frente) do kart
   geometry.rotateY(-Math.PI / 2);
   geometry.translate(depth / 2, 0, 0);
   geometry.computeVertexNormals();
   return geometry;
 }
 
-/** Aerofolio: lamina + 2 placas laterais + 2 suportes (um so BufferGeometry). Origem no centro da lamina. */
+// aerofolio: asa, 2 placas nas pontas e 2 suportes. origem no centro da asa
 function createWingGeometry(shape) {
   const w = shape.bodyWidth * 0.92;
-  const post = 0.22; // m - suportes descem ate a carcaca
+  const post = 0.22; // m - altura dos suportes
   return mergeGeometries([
-    new BoxGeometry(w, 0.035, 0.3), // lamina
+    new BoxGeometry(w, 0.035, 0.3), // asa
     new BoxGeometry(0.03, 0.2, 0.34).translate(w / 2, 0.04, 0), // placas laterais
     new BoxGeometry(0.03, 0.2, 0.34).translate(-w / 2, 0.04, 0),
     new BoxGeometry(0.04, post, 0.06).translate(w * 0.28, -post / 2, 0), // suportes
@@ -109,7 +109,7 @@ function createWingGeometry(shape) {
   ]);
 }
 
-/** Capacete: esfera aberta embaixo, com a faixa da frente num 2o grupo de material (viseira). */
+// capacete: esfera aberta embaixo. os triangulos da frente vao pra outro grupo (viseira)
 
 function createHelmetGeometry() {
   const { widthSegments, heightSegments, thetaLength } = HELMET_SPHERE;
@@ -136,8 +136,8 @@ function createHelmetGeometry() {
 }
 
 /**
- * Geometrias de um tipo de kart (cacheadas), ja com os UVs do atlas (ver kartUV.js).
- * Exportada para os testes e para scripts/export-uv-layouts.js.
+ * Geometrias de um tipo de kart, com os UVs do atlas. Ficam em cache.
+ * (exportada porque os testes e o script de UV tambem usam)
  * @param {import('../physics/kartState.js').KartTypeName} type
  */
 export function getKartGeometries(type) {
@@ -145,8 +145,8 @@ export function getKartGeometries(type) {
   const shape = KART_SHAPES[type];
   const R = ATLAS_RECTS;
   const tire = new CylinderGeometry(shape.wheelRadius, shape.wheelRadius, shape.wheelWidth, 24);
-  tire.rotateZ(Math.PI / 2); // eixo da roda = X local: o proprio Mesh e o no de giro
-  // grupos do cilindro: 0 = banda (u da a volta inteira), 1 e 2 = tampas (UV radial)
+  tire.rotateZ(Math.PI / 2); // deita o cilindro pro eixo ficar em X
+  // grupo 0 = banda de rodagem, 1 e 2 = laterais
   remapToAtlas(tire, [R.tread, R.hub, R.hub]);
   const geometries = {
     body: applyBodyBoxUV(extrudeProfile(shape.body, shape.bodyWidth)),
@@ -155,7 +155,7 @@ export function getKartGeometries(type) {
     tire,
     torso: remapToAtlas(new CylinderGeometry(0.15, 0.19, TORSO_HEIGHT, 12), [R.suit]),
     head: remapToAtlas(new SphereGeometry(HEAD_RADIUS, 14, 10), [R.skin]),
-    helmet: createHelmetGeometry(), // UV parametrico da esfera (CanvasTexture por kart)
+    helmet: createHelmetGeometry(), // usa o UV normal da esfera
     wing: createWingGeometry(shape),
   };
   geometries.body.computeBoundingBox();
@@ -164,9 +164,8 @@ export function getKartGeometries(type) {
 }
 
 /**
- * 1a pessoa: esconde o torso, a cabeca (e o capacete) e o vidro da cabine, para a camera no capacete nao ficar
- * "dentro" deles; o volante, a coluna e os bracos continuam visiveis (as maos no volante). So visibilidade:
- * nao toca em geometria nem em estado.
+ * Na camera em 1a pessoa esconde torso, cabeca e vidro (senao a camera fica dentro deles).
+ * Volante e bracos continuam aparecendo.
  * @param {{ nodes: Record<string, import('three').Object3D> }} model
  * @param {boolean} firstPerson
  */
@@ -208,12 +207,12 @@ export function createKartModel({ type, color, number, wing: withWing = false })
   const extra = getExtraGeometries();
   const shared = getMaterials();
 
-  // Por instancia: cor da carcaca (tinge o atlas compartilhado), textura do numero e do capacete
+  // o que e de cada kart: cor da pintura, numero e capacete
   const paint = new MeshStandardMaterial({ map: shared.textures.kartAtlas, color, roughness: 0.35, metalness: 0.4 });
-  paint.userData.untexturedColor = color; // modo debug "sem textura": continua na cor do kart
+  paint.userData.untexturedColor = color; // pro modo debug sem textura manter a cor
   const numberTexture = createNumberTexture(number);
   const plateMaterial = new MeshStandardMaterial({ map: numberTexture, roughness: 0.6 });
-  // Capacete: faixa + numero desenhados em canvas na cor do kart (o material fica branco)
+  // capacete desenhado num canvas com a cor do kart
   const helmetTexture = createHelmetTexture({ color, number, size: HELMET_TEXTURE_SIZE, layout: HELMET_LAYOUT });
   const helmetMaterial = new MeshStandardMaterial({ map: helmetTexture, roughness: 0.3, metalness: 0.1 });
   helmetMaterial.userData.untexturedColor = color;
@@ -229,7 +228,7 @@ export function createKartModel({ type, color, number, wing: withWing = false })
   const plate = mesh('number', g.plate, plateMaterial);
   plate.castShadow = false;
   plate.position.set(0, shape.plateY, g.body.boundingBox.min.z - 0.005);
-  plate.rotation.y = Math.PI; // virada para -Z (traseira)
+  plate.rotation.y = Math.PI; // virada pra tras
 
   const driver = new Group();
   driver.name = 'driver';
@@ -239,35 +238,35 @@ export function createKartModel({ type, color, number, wing: withWing = false })
   const head = mesh('head', g.head, shared.skin);
   head.position.y = TORSO_HEIGHT + HEAD_RADIUS * 0.9;
   const helmet = mesh('helmet', g.helmet, [helmetMaterial, shared.visor]);
-  helmet.position.y = HELMET_RADIUS - HEAD_RADIUS; // casco centrado um pouco acima da cabeca
+  helmet.position.y = HELMET_RADIUS - HEAD_RADIUS; // um pouco acima do centro da cabeca
 
   head.add(helmet);
   driver.add(torso, head);
 
-  // Aerofolio (opcional): mesma geometria para todos, so aparece nos karts que o escolheram
+  // aerofolio so aparece se o kart tiver
   const wing = mesh('wing', g.wing, shared.carbon);
   wing.position.set(0, shape.wing.y, shape.wing.z);
   wing.visible = withWing;
-  // Escapamento: ponta para fora da traseira; a chama do boost nasce aqui
+  // escapamento saindo um pouco pra fora da traseira
   const exhaust = mesh('exhaust', extra.exhaust, shared.metal);
   exhaust.position.set(shape.exhaust.x, shape.exhaust.y, g.body.boundingBox.min.z - 0.05);
   exhaust.castShadow = false;
 
-  // Volante e coluna no espaco do chassi (o cubo fica acima do topo da carcaca, ver KartShape.hub)
+  // volante e coluna (o centro do volante fica acima da carcaca, senao nao aparece)
   const rig = createRig(type);
   const steeringWheel = mesh('steeringWheel', extra.wheel, shared.carbon);
   steeringWheel.position.set(rig.hub.x, rig.hub.y, rig.hub.z);
-  steeringWheel.rotation.order = 'XYZ'; // gira em torno do proprio eixo (Z) e depois inclina (X): ver kartRig.js
+  steeringWheel.rotation.order = 'XYZ'; // primeiro gira no proprio eixo, depois inclina
   steeringWheel.rotation.x = rig.tilt;
   steeringWheel.castShadow = false;
   const steeringColumn = mesh('steeringColumn', extra.column, shared.carbon);
   const down = Math.sin(rig.tilt) * KART_RIG.columnLength * 0.5;
   const fwd = Math.cos(rig.tilt) * KART_RIG.columnLength * 0.5;
-  steeringColumn.position.set(rig.hub.x, rig.hub.y - down, rig.hub.z + fwd); // do cubo para frente e para baixo
+  steeringColumn.position.set(rig.hub.x, rig.hub.y - down, rig.hub.z + fwd); // pra frente e pra baixo do volante
   steeringColumn.rotation.x = Math.PI / 2 + rig.tilt; // eixo Y -> (0, -sen(tilt), cos(tilt))
   steeringColumn.castShadow = false;
 
-  // Bracos: cilindros de comprimento 1 (a animacao escala e orienta do ombro ate a mao)
+  // bracos (a animacao que posiciona)
   const armL = mesh('armL', extra.arm, shared.suit);
   const armR = mesh('armR', extra.arm, shared.suit);
   armL.position.set(rig.shoulder.x, rig.shoulder.y, rig.shoulder.z);
@@ -276,7 +275,7 @@ export function createKartModel({ type, color, number, wing: withWing = false })
   chassis.add(body, windows, plate, wing, exhaust, steeringColumn, steeringWheel, armL, armR, driver);
   root.add(chassis);
 
-  // Rodas expostas, fora da carcaca; entre-eixos vem do tuning (mesma fonte da fisica)
+  // rodas. o entre-eixos vem do tuning, igual na fisica
   const halfBase = KART_TYPES[type].wheelBase / 2;
   const wheelX = shape.bodyWidth / 2 + shape.wheelWidth / 2 - 0.02;
   const tireMaterials = [shared.tireTread, shared.tireCap, shared.tireCap];
@@ -286,7 +285,7 @@ export function createKartModel({ type, color, number, wing: withWing = false })
   };
 
   for (const [side, x] of [['L', wheelX], ['R', -wheelX]]) {
-    // Frente: pivo de esterco (rotation.y) separado do no de giro (rotation.x)
+    // na frente, um no pra direcao (y) e outro pro giro (x), senao as rotacoes se misturam
     const steer = new Group();
     steer.name = `steerF${side}`;
     steer.position.set(x, shape.wheelRadius, halfBase);
@@ -303,11 +302,10 @@ export function createKartModel({ type, color, number, wing: withWing = false })
   const model = {
     root,
     nodes,
-    helmetTexture, // lido pelo export de layout UV (modo debug)
+    helmetTexture, // usado no painel de UV do modo debug
     wheelRadius: shape.wheelRadius,
-    rig, // geometria do volante e dos bracos (kart/kartRig.js)
-    // estado so visual (nunca no KartState): giro das rodas, roll/pitch do chassi, giro da cabeca e o filtro da
-    // aceleracao longitudinal medida entre frames
+    rig, // medidas do volante e bracos
+    // estado so da animacao (giro das rodas, inclinacao do chassi, cabeca...), fica fora do KartState
     anim: { frontSpin: 0, rearSpin: 0, roll: 0, pitch: 0, headYaw: 0, aLong: 0, prevForward: 0 },
     dispose() {
       paint.dispose();
@@ -318,6 +316,6 @@ export function createKartModel({ type, color, number, wing: withWing = false })
       root.removeFromParent();
     },
   };
-  poseSteering(model, 0); // pose inicial: volante reto e bracos nas maos (sem depender da animacao)
+  poseSteering(model, 0); // volante reto e maos no lugar desde o inicio
   return model;
 }

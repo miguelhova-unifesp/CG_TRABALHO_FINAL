@@ -23,7 +23,7 @@ por instancia (regra 8).
 **Motivo:** e a convencao do `Object3D.lookAt` do three (objetos nao-camera apontam +Z para o
 alvo) e `rotation.y = heading` leva +Z para `(sin h, 0, cos h)` sem sinais extras. A
 consequencia (+X = esquerda, por ser sistema destro com Y para cima) fica documentada para
-ninguem inverter o esterco por engano.
+ninguem inverter a direcao por engano.
 
 ## 2026-10-29 - Aderencia lateral como UM parametro (decaimento exponencial)
 
@@ -169,7 +169,7 @@ pede; decisao do grupo.
 ## 2026-11-11 - Drift arcade por aderencia baixa, lado travado
 
 **Decisao:** o drift (Espaco + direcional) baixa a aderencia lateral (`DRIFT.gripFactor`, com rampa
-de entrada/saida em `driftAmount`), trava o lado na entrada (`driftDir`) e troca o esterco por 3
+de entrada/saida em `driftAmount`), trava o lado na entrada (`driftDir`) e troca a direcao por 3
 angulos fixos (dentro/solto/contra) sem queda com a velocidade. Parte do modulo da velocidade que a
 aderencia tiraria volta para a frente (`speedRetention`). Cancela ao soltar, frear, sair do asfalto
 ou ficar abaixo de `exitSpeed`; um novo drift exige soltar e apertar o botao (`driftLatch`).
@@ -181,17 +181,17 @@ virava freio (~10 m/s^2 de perda nas simulacoes). A rampa evita o "tranco" da sa
 solto `driftAmount = 0` e a fisica e identica a anterior. `driftTime` fica no estado para o
 miniturbo. Tudo em `KartState`, deterministico (teste de replay com drift).
 
-## 2026-11-11 - Contra-esterco visual das rodas no drift
+## 2026-11-11 - Contra-direcao visual das rodas no drift
 
 **Decisao:** no drift as rodas da frente mostram o angulo de deriva (apontam para a velocidade) em
-vez do esterco fisico, que aponta para dentro da curva. Mistura por `driftAmount`, limite em
+vez da direcao fisica, que aponta para dentro da curva. Mistura por `driftAmount`, limite em
 `STEERING.maxSteer`. Rodas de tras com giro extra (`KART_ANIM.driftWheelspin`). `model.anim.wheelSpin`
 virou `frontSpin` e `rearSpin`.
 
 **Motivo:** o `steerAngle` do estado e o da bicicleta cinematica do drift (para dentro); mostrado
-direto, o kart parece "virar contra" a derrapagem. Contra-esterco e o que se espera ver num drift.
+direto, o kart parece "virar contra" a derrapagem. Contra-direcao e o que se espera ver num drift.
 Calculado so a partir do estado (regra 3, teste confere que nada e escrito); `driftAmount` ja tem a
-rampa de entrada/saida, entao a roda nao "pula". O limite reaproveita o esterco maximo normal, que ja
+rampa de entrada/saida, entao a roda nao "pula". O limite reaproveita a direcao maxima normal, que ja
 era o maior angulo visual do pneu sem atravessar a carcaca.
 
 
@@ -277,7 +277,7 @@ o teste da IA completando 3 voltas e o de determinismo rodam exatamente o codigo
 Soltar o botao andando normal com carga >= nivel 1 = boost (duracao e forca por nivel); frear, sair do
 asfalto ou cair abaixo de `exitSpeed` cancela; bater zera a carga (o drift continua). O boost entra no
 longitudinal como `boostAccel * (1 - (vF / (maxSpeed + speedBonus))^2)`, com ou sem acelerador, sem
-mexer em aderencia, esterco ou na rampa do drift. Eventos por passo (`boostStarted`, `driftEnded`)
+mexer em aderencia, direcao ou na rampa do drift. Eventos por passo (`boostStarted`, `driftEnded`)
 para a pontuacao e as particulas.
 
 **Motivo:** o drift e a mecanica central: como a carga nunca volta para a fisica, a sensacao do drift
@@ -321,15 +321,15 @@ aparece nas frentes altas), o resto do atlas e das texturas saiu identico.
 ## 2026-11-18 - IA: perseguicao pura + velocidade por curvatura, drift pela faixa de curvatura do tipo
 
 **Decisao:** `ai/aiDriver.js` (so le `KartState` + progresso na pista, so escreve `KartInput`):
-perseguicao pura sobre os 160 waypoints, velocidade-alvo calculada da propria funcao de esterco da fisica
+perseguicao pura sobre os 160 waypoints, velocidade-alvo calculada da propria funcao de direcao da fisica
 (freia pela cinematica `v^2 = v_curva^2 + 2ad`) e drift usado so nas curvas cuja curvatura esta na faixa
-que o drift do tipo consegue (entre o esterco neutro e o interno, `cos(deriva) tan(d) / L`). Regra 4
+que o drift do tipo consegue (entre a direcao neutra e a interna, `cos(deriva) tan(d) / L`). Regra 4
 imposta pelo ESLint: `src/ai/` nao importa `physics/` nem `three`. Respawn continua sendo regra de
 corrida igual para todos (a IA so recupera com re). A IA e criada pela `raceSim` (campo `ai` da entrada),
 que a chama antes da fisica; o jogador usa o mesmo caminho (`input` preenchido por fora).
 
 **Motivo:** a primeira versao usava o drift em toda curva "lenta" e batia no rail: o drift nao faz curvas
-mais abertas que o esterco neutro (R ~ 20-40 m, a trajetoria sai pela tangente) nem mais fechadas que o
+mais abertas que a direcao neutra (R ~ 20-40 m, a trajetoria sai pela tangente) nem mais fechadas que o
 interno, e o que a IA percebia como "curva a frente" estava fora dessa faixa. Atrelar a classificacao
 (e a saida do drift) a faixa fisica do tipo zerou as batidas no rail nas 12 combinacoes tipo x perfil
 testadas. O desvio de outros karts em coordenadas da pista (e nao no referencial do kart) porque, em
@@ -415,7 +415,7 @@ controles); a tecla de inspecao do debug mudou de `C` para `I` (o `C` agora e a 
 
 ## 2026-11-18 - Replay por snapshots (buffer circular), terminando na bandeirada
 
-**Decisao:** `race/replay.js` grava 1 quadro por passo de simulacao (x, z, heading, esterco, velocidade, velocidade
+**Decisao:** `race/replay.js` grava 1 quadro por passo de simulacao (x, z, heading, direcao, velocidade, velocidade
 para frente, driftAmount, drifting, nivel do miniturbo, boost) dos 4 karts num `Float32Array` fixo (10 s x 60 Hz x
 4 karts x 12 campos = ~115 KB), sem alocar. A gravacao para `REPLAY.tail` (2,5 s) depois que o jogador cruza a
 linha, entao o replay mostra ~7,5 s ate a chegada + a bandeirada. A reproducao interpola entre quadros e
@@ -430,14 +430,14 @@ antes do resultado" literais, porque o resultado so aparece depois de os adversa
 replay mostraria os adversarios cruzando a linha, nao o momento do jogador. O caso do tunel apareceu na
 verificacao no navegador: o replay comecava dentro dele e a camera lateral ficava atras do concreto.
 
-## 2026-11-18 - Rampa de esterco do teclado so fora do drift
+## 2026-11-18 - Rampa de direcao do teclado so fora do drift
 
-**Decisao:** com `Espaco` solto o esterco do teclado sobe/desce com rampa (`INPUT.steerRampTime` = 0,12 s; voltar ao
+**Decisao:** com `Espaco` solto a direcao do teclado sobe/desce com rampa (`INPUT.steerRampTime` = 0,12 s; voltar ao
 centro ou inverter e 2,5x mais rapido); com `Espaco` segurado continua digital (-1/0/+1) como antes.
 
-**Motivo:** o pedido e esterco menos "digital" sem mexer na sensacao do drift. Entrar no drift exige
+**Motivo:** o pedido e direcao menos "digital" sem mexer na sensacao do drift. Entrar no drift exige
 `|steer| >= minSteer` (0,3) no passo do aperto do botao: com a rampa isso levaria ~3 passos e a entrada ficaria
-mais lenta; com o botao segurado o esterco sai direto a +-1, e tudo que o drift faz com o direcional (fechar/abrir
+mais lenta; com o botao segurado a direcao sai direto a +-1, e tudo que o drift faz com o direcional (fechar/abrir
 a curva, ver `DRIFT.steerInner/Outer`) continua instantaneo.
 
 ## 2026-11-18 - Modelo extra: 21 nos, pecas filhas do chassi, animacao so de leitura
@@ -446,17 +446,17 @@ a curva, ver `DRIFT.steerInner/Outer`) continua instantaneo.
 (`exhaust`), coluna de direcao, volante e os 2 bracos, todos filhos do `chassis`. O aerofolio e uma opcao por
 kart (menu: "Aerofolio"; padrao em `KART_LOOKS`), com a mesma geometria para todos (regra 8); o no existe sempre e
 so a visibilidade muda. A animacao (`kartAnimation.js`) so le o estado: roll com a aceleracao lateral
-(velocidade x taxa de guinada), pitch com a aceleracao longitudinal medida entre frames, volante seguindo o esterco
-VISUAL das rodas (no drift, o contra-esterco), bracos do ombro ate a mao no aro (matematica pura em
-`kartRig.js`) e cabeca para onde o kart realmente vai (deriva + esterco). A chama do boost passou a nascer na
+(velocidade x taxa de guinada), pitch com a aceleracao longitudinal medida entre frames, volante seguindo a direcao
+VISUAL das rodas (no drift, a contra-direcao), bracos do ombro ate a mao no aro (matematica pura em
+`kartRig.js`) e cabeca para onde o kart realmente vai (deriva + direcao). A chama do boost passou a nascer na
 ponta do escapamento.
 
 **Motivo:** pedido da entrega (a proposta promete essas pecas e movimentos). Filhas do chassi (e nao do
 piloto) porque na 1a pessoa so o torso, a cabeca e o vidro somem: o volante e as maos continuam na tela. O cubo do
 volante e definido por tipo ACIMA do topo da carcaca, porque o piloto fica "dentro" do bloco da carcaca (de
 outro jeito o volante e os bracos ficariam enterrados na pintura); os testes conferem isso nos 4 tipos. O
-volante segue o esterco visual, e nao o fisico, para ser coerente com as rodas que o piloto "controla" (o esterco
-fisico do drift aponta para dentro da curva, o das rodas e o contra-esterco). Angulos de roll/pitch pequenos
+volante segue a direcao visual, e nao a fisica, para ser coerente com as rodas que o piloto "controla" (a direcao
+fisica do drift aponta para dentro da curva, a das rodas e a contra-direcao). Angulos de roll/pitch pequenos
 (max ~4 e ~2,6 graus): o chassi gira em torno da origem no chao e nao pode descolar das rodas, que sao filhas do
 `root`. A verificacao no navegador achou 2 erros: bracos aparecendo como hastes verticais no preview do menu (a
 pose inicial agora vem da criacao do modelo) e bracos com a textura do atlas inteiro (UV remapeado para o

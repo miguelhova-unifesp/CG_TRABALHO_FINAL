@@ -14,13 +14,13 @@ root            Group  posicao/heading interpolados do KartState
 │  ├─ wing      Mesh   aerofolio traseiro (lamina + placas + suportes); so visivel nos karts que o escolhem
 │  ├─ exhaust   Mesh   escapamento na traseira; a chama do boost nasce na ponta dele
 │  ├─ steeringColumn Mesh  coluna de direcao (fixa)
-│  ├─ steeringWheel  Mesh  volante (aro + raios): gira com o esterco VISUAL das rodas da frente
+│  ├─ steeringWheel  Mesh  volante (aro + raios): gira com a direcao VISUAL das rodas da frente
 │  ├─ armL, armR     Mesh  bracos: do ombro ate a mao no aro, orientados e escalados a cada frame
 │  └─ driver    Group  posicao do banco por tipo
 │     ├─ torso  Mesh
 │     └─ head   Mesh   gira para onde o kart realmente vai
 │        └─ helmet Mesh  2 materiais: casco (cor da instancia) + viseira
-├─ steerFL      Group  pivo de esterco (rotation.y)
+├─ steerFL      Group  pivo da direcao (rotation.y)
 │  └─ wheelFL   Mesh   no de giro (rotation.x)
 ├─ steerFR      Group
 │  └─ wheelFR   Mesh
@@ -41,8 +41,8 @@ so o torso, a cabeca e o vidro somem (`setCockpitView`).
 - `steerFL/FR.rotation.y = state.steerAngle` (o angulo ja esta na convencao de yaw).
 - Giro das rodas: `frontSpin`/`rearSpin += velocidade / wheelRadius * frameTime`, guardados em
   `model.anim` (visual, nunca no estado fisico). Fora do drift as duas usam `forwardSpeed`.
-- **Rodas no drift** (`kartAnimation.js`, so le `KartState`): as rodas da frente vao do esterco
-  fisico para o **contra-esterco**, apontando para a velocidade (angulo de deriva
+- **Rodas no drift** (`kartAnimation.js`, so le `KartState`): as rodas da frente vao da direcao
+  fisica para a **contra-direcao**, apontando para a velocidade (angulo de deriva
   `atan2(vL, vF)`), misturado por `state.driftAmount` (mesma rampa da aderencia) e limitado a
   `STEERING.maxSteer` para o pneu nao entrar na carcaca. A frente rola com a velocidade na direcao
   da roda; a de tras gira `1 + KART_ANIM.driftWheelspin * driftAmount` vezes o que rolaria
@@ -56,9 +56,9 @@ Numeros em `KART_ANIM` e `KART_RIG` (`config/tuning.js`); o que acumula (filtros
 |---|---|
 | **chassi: roll** | rola para FORA da curva: `rollGain x velocidade x taxa de guinada` (aceleracao lateral; a taxa vem de `heading - prevHeading` do passo fisico), limitado a `rollMax` (~4 graus). Maior no drift que na curva normal |
 | **chassi: pitch** | aceleracao longitudinal medida entre frames (filtrada): a frente mergulha na frenagem (pitch +) e levanta na aceleracao, limite `pitchMax` (~2,6 graus). Um respawn nao vira tranco (aceleracao limitada a 40 m/s^2) |
-| **volante** | `rotation.z = -esterco visual x steeringRatio` (3,2): vira a esquerda = anti-horario visto pelo piloto. No drift segue o **contra-esterco** das rodas da frente (o piloto vira o volante para onde as rodas apontam) |
+| **volante** | `rotation.z = -direcao visual x steeringRatio` (3,2): vira a esquerda = anti-horario visto pelo piloto. No drift segue a **contra-direcao** das rodas da frente (o piloto vira o volante para onde as rodas apontam) |
 | **bracos** | do ombro (banco + `shoulderUp`) ate a mao no aro ("10 e 2", `handAngle`), com o volante girado: `handPosition` (matematica pura em `kartRig.js`, testada) |
-| **cabeca** | gira `headSlipGain x deriva + headSteerGain x esterco visual` (limite `headMax`, suavizada): olha para a direcao REAL do movimento e antecipa a curva |
+| **cabeca** | gira `headSlipGain x deriva + headSteerGain x direcao visual` (limite `headMax`, suavizada): olha para a direcao REAL do movimento e antecipa a curva |
 
 Pausa (`frameTime = 0`) congela a pose (os filtros nao andam). O modelo ja sai da criacao com a pose inicial
 (volante reto e bracos nas maos, `poseSteering`): os bracos sao cilindros de comprimento 1 e, sem isso,

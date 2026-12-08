@@ -1,11 +1,11 @@
 import js from '@eslint/js';
 import globals from 'globals';
 
-// Regra 6 (determinismo): a simulacao nao pode depender de aleatoriedade nem do relogio.
+// a simulacao tem que ser deterministica, entao nada de random nem de relogio la dentro
 const SIM_FORBIDDEN = [
-  { object: 'Math', property: 'random', message: 'Use o RNG com seed de core/rng.js (regra 6).' },
-  { object: 'performance', property: 'now', message: 'A simulacao usa so DT fixo (regra 1).' },
-  { object: 'Date', property: 'now', message: 'A simulacao usa so DT fixo (regra 1).' },
+  { object: 'Math', property: 'random', message: 'Use o RNG com seed de core/rng.js.' },
+  { object: 'performance', property: 'now', message: 'A simulacao usa so o DT fixo.' },
+  { object: 'Date', property: 'now', message: 'A simulacao usa so o DT fixo.' },
 ];
 
 export default [
@@ -24,27 +24,27 @@ export default [
     rules: { 'no-restricted-properties': ['error', ...SIM_FORBIDDEN] },
   },
   {
-    // Regra 3: physics/ so usa a matematica do three.
+    // a fisica so pode usar a parte de matematica do three
     files: ['src/physics/**/*.js'],
     rules: {
       'no-restricted-imports': ['error', {
         paths: [{
           name: 'three',
           allowImportNames: ['Vector3', 'Quaternion', 'MathUtils'],
-          message: 'physics/ so pode importar Vector3/Quaternion/MathUtils de three (regra 3).',
+          message: 'physics/ so pode importar Vector3/Quaternion/MathUtils de three.',
         }],
       }],
     },
   },
   {
-    // Regra 4: a IA so produz KartInput. Nao importa a fisica (nem o three): nao ha como mexer em
-    // posicao, velocidade ou aderencia; ela le o KartState que recebe e escreve so o input.
+    // a IA so gera o input (igual o teclado). sem importar physics/ ela nao tem como
+    // mexer na posicao ou velocidade do kart
     files: ['src/ai/**/*.js'],
     rules: {
       'no-restricted-imports': ['error', {
         patterns: [{
           group: ['**/physics/*', 'three', 'three/*'],
-          message: 'ai/ so produz KartInput (regra 4): nao importe physics/ nem three.',
+          message: 'ai/ so gera KartInput: nao importe physics/ nem three.',
         }],
       }],
     },

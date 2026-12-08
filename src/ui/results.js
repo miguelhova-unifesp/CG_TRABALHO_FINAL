@@ -1,5 +1,5 @@
-// Tela de resultado: VITORIA/DERROTA, classificacao, tempos por volta, pontuacao detalhada por categoria,
-// recorde pessoal (com "NOVO RECORDE") e os botoes Reiniciar (mesmo carro) e Menu.
+// Tela de resultado: vitoria ou derrota, classificacao, voltas, pontuacao, recordes e os botoes de
+// reiniciar e voltar pro menu.
 import { cssHex, formatTime, ordinal } from './format.js';
 
 function el(tag, className, parent) {

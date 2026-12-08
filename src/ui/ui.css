@@ -1,4 +1,4 @@
-/* Menu, HUD e tela de resultado do Kart Racing 3D (HTML/CSS por cima do canvas). */
+/* estilos do menu, HUD e tela de resultado */
 :root {
   --ink: #f4f6fa;
   --muted: #a9b3c4;
@@ -27,8 +27,8 @@ button { font: inherit; color: inherit; cursor: pointer; }
 
 /* ---------- menu ---------- */
 .menu { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; pointer-events: auto; padding: 16px; box-sizing: border-box; }
-/* O cartao nao tem fundo: o preview 3D e desenhado no canvas POR BAIXO do DOM, entao nada translucido pode ficar
-   por cima da janela dele. Cada grupo (menos o preview) tem o seu painel. */
+/* o cartao nao tem fundo porque o preview 3D fica no canvas embaixo do HTML.
+   por isso cada grupo tem o proprio painel */
 .menu-card { width: min(980px, 100%); max-height: 100%; overflow: auto; box-sizing: border-box; padding: 4px; display: flex; flex-direction: column; gap: 12px; }
 .panel { background: var(--panel); border: 1px solid var(--panel-line); border-radius: 16px; padding: clamp(12px, 1.8vw, 20px); backdrop-filter: blur(6px); }
 .menu h1 { margin: 0; font-size: clamp(28px, 5vw, 46px); letter-spacing: .04em; font-weight: 900; font-style: italic; }

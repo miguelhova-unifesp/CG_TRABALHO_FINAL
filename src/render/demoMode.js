@@ -1,18 +1,17 @@
-// Modo debug de texturas e iluminacao (desligado por padrao). So renderizacao: troca mapas e cores
-// dos materiais, liga/desliga luzes (light.visible) e escolhe a camera; nao toca em physics/, ai/,
-// race/ nem no KartInput. Teclas em DEBUG_VIEW.keys (config/tuning.js), so na borda de descida.
+// Modo debug de textura e luz (vem desligado). Mexe so no visual: troca texturas, liga/desliga
+// luzes e troca a camera. A simulacao continua igual. As teclas estao em DEBUG_VIEW.keys.
 import { Color, MeshBasicMaterial, PerspectiveCamera, Vector3 } from 'three';
 import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
 import { CAMERA, DEBUG_VIEW } from '../config/tuning.js';
 import { loadTexture } from './textures.js';
 
-const INSPECT_OFFSET = [5, 3, 5]; // m - posicao inicial da camera de inspecao relativa ao alvo
+const INSPECT_OFFSET = [5, 3, 5]; // m - onde a camera de inspecao comeca em relacao ao alvo
 const KEYS = DEBUG_VIEW.keys;
 const WHITE = new Color(0xffffff);
 
 /**
  * @typedef {object} DemoState
- * @property {boolean} enabled modo debug ligado (sem ele, nenhuma outra tecla faz efeito)
+ * @property {boolean} enabled modo debug ligado (as outras teclas so funcionam com ele)
  * @property {boolean} checker textura xadrez de UV no lugar de todas as texturas
  * @property {boolean} untextured sem texturas (cor lisa), mantendo a luz
  * @property {boolean} unlit so textura, sem luz (MeshBasicMaterial)
@@ -54,15 +53,15 @@ export function createDemoMode({ scene, domElement, aspect, lights, targets, onC
   const startEnabled = DEBUG_VIEW.enabledByDefault || new URLSearchParams(window.location.search).has('debug');
   const state = defaultState(startEnabled);
   const checkerClones = [];
-  // Clones feitos antes do PNG carregar precisam de upload quando ele chegar
+  // se clonou antes da imagem carregar, tem que atualizar quando ela chegar
   const checker = loadTexture('uv_checker', {
     color: true,
     onLoad: () => checkerClones.forEach((t) => (t.needsUpdate = true)),
   });
 
-  // Por material original: mapas e cor reais, o clone do checker e o espelho MeshBasicMaterial
+  // pra cada material: os mapas e a cor originais, a versao xadrez e a versao sem luz
   const entries = new Map();
-  // Por mesh: material(is) original(is) e espelho(s) sem luz
+  // pra cada mesh: material original e a versao sem luz
   const meshes = new Map();
 
   function entryFor(material) {
@@ -99,7 +98,7 @@ export function createDemoMode({ scene, domElement, aspect, lights, targets, onC
     return entry;
   }
 
-  /** Registra os meshes da cena (chamar de novo se karts/pista forem recriados). */
+  // registra os meshes da cena (chamar de novo se recriar os karts ou a pista)
   function collect() {
     scene.traverse((obj) => {
       if (!obj.isMesh || meshes.has(obj)) return;
@@ -111,9 +110,8 @@ export function createDemoMode({ scene, domElement, aspect, lights, targets, onC
   }
 
   /**
-   * Esquece os meshes de um objeto que vai ser removido/descartado (kart de uma corrida anterior) e libera o
-   * que so ele usava (espelho sem luz e clone do xadrez dos materiais): sem isso, reiniciar a partir do menu
-   * deixaria materiais do debug acumulando.
+   * Esquece os meshes de um objeto que vai ser removido (ex.: kart da corrida anterior) e libera
+   * os materiais de debug dele. Sem isso eles iam acumulando a cada corrida nova.
    * @param {import('three').Object3D} object
    */
   function release(object) {
@@ -143,11 +141,11 @@ export function createDemoMode({ scene, domElement, aspect, lights, targets, onC
       if (!e.map) continue;
       let map = e.map, normalMap = e.normalMap, roughnessMap = e.roughnessMap, color = e.color;
       if (state.untextured) {
-        // Sem textura: cor lisa (media aproximada da textura), mesma luz e mesma rugosidade base
+        // sem textura: usa uma cor lisa parecida com a media da textura
         map = normalMap = roughnessMap = null;
         color = e.untexturedColor;
       } else if (state.checker) {
-        // No checker so o mapeamento importa: relevo, rugosidade e tinta do kart desligados
+        // no xadrez so interessa ver o UV, entao tira relevo, rugosidade e a cor do kart
         map = e.checkerMap;
         normalMap = roughnessMap = null;
         color = WHITE;
@@ -157,7 +155,7 @@ export function createDemoMode({ scene, domElement, aspect, lights, targets, onC
         m.map = map;
         m.normalMap = normalMap;
         m.roughnessMap = roughnessMap;
-        m.needsUpdate = true; // muda os defines do shader
+        m.needsUpdate = true; // precisa recompilar o shader
         e.basic.map = map;
         e.basic.needsUpdate = true;
       }
@@ -166,12 +164,12 @@ export function createDemoMode({ scene, domElement, aspect, lights, targets, onC
     }
     for (const [mesh, m] of meshes) mesh.material = state.unlit ? m.unlit : m.lit;
     lights.hemi.visible = state.hemiLight;
-    lights.sun.visible = state.sunLight; // luz invisivel sai do calculo e da sombra
+    lights.sun.visible = state.sunLight; // desligando tambem some a sombra
     controls.enabled = state.inspect;
     onChange?.(state, targets[state.target].name);
   }
 
-  // Camera de inspecao: orbita (arrastar), zoom (roda), pan (botao direito) em torno do alvo
+  // camera de inspecao: arrasta pra girar, roda pra zoom, botao direito pra mover
   const camera = new PerspectiveCamera(CAMERA.fov, aspect, 0.05, 1000);
   const controls = new OrbitControls(camera, domElement);
   controls.enableDamping = true;
@@ -186,14 +184,14 @@ export function createDemoMode({ scene, domElement, aspect, lights, targets, onC
     controls.update();
   }
 
-  /** Booleanos que alternam direto com a tecla de mesmo nome em DEBUG_VIEW.keys. */
+  // opcoes que so ligam/desligam com a tecla de mesmo nome
   const TOGGLES = ['checker', 'untextured', 'unlit', 'hemiLight', 'sunLight', 'uvLayouts', 'hud'];
   const keyToToggle = new Map(TOGGLES.map((name) => [KEYS[name === 'untextured' ? 'textures' : name], name]));
 
   function onKeyDown(e) {
     if (e.repeat) return;
     if (e.code === KEYS.toggle) {
-      // Desligar o modo volta tudo ao normal (texturas, luzes, camera)
+      // desligou o modo debug: volta tudo ao normal
       Object.assign(state, defaultState(!state.enabled));
       apply();
       return;
@@ -220,7 +218,7 @@ export function createDemoMode({ scene, domElement, aspect, lights, targets, onC
     collect,
     release,
     /**
-     * Altera um campo do estado fora do teclado (ex.: botao de fechar o painel de UV).
+     * Muda uma opcao sem ser pelo teclado (tipo o botao de fechar o painel de UV).
      * @param {keyof DemoState} key
      * @param {boolean} value
      */
@@ -228,7 +226,7 @@ export function createDemoMode({ scene, domElement, aspect, lights, targets, onC
       state[key] = value;
       apply();
     },
-    /** Chamar a cada frame de render: a inspecao acompanha o alvo (ex.: kart andando). */
+    // chamar todo frame pra camera de inspecao seguir o alvo
     update() {
       if (!state.inspect) return;
       targets[state.target].get(targetPos);

@@ -1,13 +1,13 @@
-// Estado fisico de um kart. E a unica coisa que a animacao, a camera e (no futuro) o HUD leem.
+// Estado fisico do kart. Animacao, camera e HUD leem daqui.
 import { Vector3 } from 'three';
 
 /**
- Tipos de kart: chaves de KART_TYPES (config/tuning.js).
+ Tipos de kart (as chaves de KART_TYPES)
  @typedef {'sport' | 'sedan' | 'gol' | 'ford'} KartTypeName
  */
 
 /**
- Entrada de controle
+ Input do kart, vem do teclado/controle ou da IA
  @typedef {object} KartInput
  @property {number} throttle [0, 1]
  @property {number} brake [0, 1] - freio andando para frente, re quase parado
@@ -16,8 +16,8 @@ import { Vector3 } from 'three';
  */
 
 /**
- Convencoes: frente = +Z local, +X local = esquerda, Y para cima.
- heading = rotacao em +Y (rad, positivo vira a esquerda), sem wrap.
+ Frente = +Z local, +X local = esquerda, Y pra cima.
+ heading = rotacao em Y (rad, positivo = esquerda). Nao e normalizado pra [-pi, pi].
  @typedef {object} KartState
  @property {KartTypeName} type chave de KART_TYPES
  @property {Vector3} position centro do kart no chao (m)
@@ -32,18 +32,18 @@ import { Vector3 } from 'three';
  @property {number} trackIndex segmento da pista mais proximo (-1 = desconhecido)
  @property {boolean} drifting em drift agora
  @property {number} driftDir lado do drift travado na entrada: +1 = direita, -1 = esquerda, 0 = sem drift
- @property {number} driftTime ha quanto tempo o drift atual dura (s) - base para o miniturbo
- @property {number} driftAmount [0, 1] quanto da aderencia de drift esta aplicada (rampa entrada/saida)
- @property {boolean} driftLatch o botao atual ja gerou um drift: precisa soltar para o proximo
- @property {boolean} hitWall bateu no guard rail NESTE passo (velocidade normal >= COLLISION.minImpactSpeed)
- @property {boolean} hitKart bateu em outro kart NESTE passo (idem)
- @property {number} impactSpeed maior velocidade normal de impacto neste passo (m/s, 0 = sem batida)
+ @property {number} driftTime duracao do drift atual (s)
+ @property {number} driftAmount [0, 1] rampa de entrada/saida da aderencia do drift
+ @property {boolean} driftLatch ja usou esse aperto do botao, tem que soltar pra fazer outro drift
+ @property {boolean} hitWall bateu no rail neste passo (acima de COLLISION.minImpactSpeed)
+ @property {boolean} hitKart bateu em outro kart neste passo
+ @property {number} impactSpeed velocidade do impacto mais forte do passo (m/s, 0 = nao bateu)
  @property {number} miniturboCharge carga acumulada no drift atual (rad*m)
- @property {number} miniturboLevel 0..3, nivel da carga (limiares em MINITURBO.thresholds)
- @property {number} boostLevel 0..3, nivel do boost em andamento (0 = sem boost)
+ @property {number} miniturboLevel 0..3, nivel da carga
+ @property {number} boostLevel 0..3, nivel do boost atual (0 = nenhum)
  @property {number} boostTime tempo restante do boost (s)
- @property {number} boostStarted NESTE passo: nivel do boost que acabou de disparar (0 = nenhum)
- @property {boolean} driftEnded NESTE passo: um drift terminou (com ou sem boost)
+ @property {number} boostStarted nivel do boost que disparou neste passo (0 = nenhum)
+ @property {boolean} driftEnded algum drift terminou neste passo
  */
 
 /** @returns {KartInput} */
@@ -87,7 +87,7 @@ export function createKartState({ type, x, z, heading }) {
   return state;
 }
 
-/** Coloca o kart parado numa pose (largada ou reset). */
+// poe o kart parado numa posicao (largada/reset)
 export function resetKartState(state, x, z, heading) {
   state.position.set(x, 0, z);
   state.prevPosition.copy(state.position);
@@ -111,14 +111,14 @@ export function resetKartState(state, x, z, heading) {
   clearStepEvents(state);
 }
 
-/** Guarda o estado atual como "anterior" antes de avancar um passo. */
+// guarda o estado atual como anterior (pra interpolar no render)
 export function savePrevious(state) {
   state.prevPosition.copy(state.position);
   state.prevHeading = state.heading;
   state.prevSteerAngle = state.steerAngle;
 }
 
-/** Batidas e eventos do drift/miniturbo valem so para o passo em que aconteceram. */
+// esses eventos so valem pro passo em que aconteceram
 export function clearStepEvents(state) {
   state.hitWall = false;
   state.hitKart = false;
